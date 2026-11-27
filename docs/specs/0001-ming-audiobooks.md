@@ -1,6 +1,8 @@
 # Spec 0001 — Audiobooks on Ming-3.0-tts
 
-Status: ready for an agent. Tracked in [issue #1](https://github.com/olu4wealth/audiobook-ming/issues/1); this file is the record.
+Status: implemented. Tickets 01–06 landed on `spec-0001-assembly` (PR #2) and the GPU smoke test has passed —
+see [docs/smoke-test.md](../smoke-test.md). Tracked in [issue #1](https://github.com/olu4wealth/audiobook-ming/issues/1);
+this file is the record.
 
 Vocabulary is the project's: [GLOSSARY](../../GLOSSARY.md). Decisions live in
 [ADR 0001](../adr/0001-ming-as-out-of-tree-provider.md) and
@@ -141,7 +143,7 @@ Assembly — see ADR 0002 — so the documented render passes no `--speed`.
   last and validated on both `ref` and file presence;
 - `python -m folivox_ming.install --check` prints installed / missing parts and exits non-zero when incomplete.
 
-**Assembly (to build).** A new module, `folivox_ming.assemble`, one function over Folivox's existing work
+**Assembly.** The module is `folivox_ming.assemble`, one function over Folivox's existing work
 folder: reads the journal's chapters and their fully rendered Takes, applies the reading speed with
 `ffmpeg -filter:a atempo`, writes speed-applied chapter FLACs into a separate speed-named folder (Folivox's own
 `chapters/` stays untouched), then writes the chaptered M4B with Folivox's existing `write_m4b`, reusing its

@@ -61,3 +61,29 @@ def test_a_different_pinned_ref_is_not_ready(capsys):
     assert install.is_ready() is False
     assert install.main(["--check"]) == 1
     assert "the ready marker" in capsys.readouterr().out
+
+
+def test_the_ref_is_a_commit_not_a_branch():
+    """The ready marker records REF and --check compares against it, so a branch name would never be equal.
+
+    It also has to be a commit git can fetch by SHA and check out: `git clone --branch` rejects one, which is
+    why clone_repo uses fetch/detach.
+    """
+    assert len(install.REF) == 40, f"REF must be a full commit SHA, got {install.REF!r}"
+    int(install.REF, 16)  # raises if it is not hexadecimal
+    assert install.REF not in {"main", "master", "HEAD"}
+
+
+def test_clone_repo_checks_out_the_pinned_commit(monkeypatch):
+    """Every git call is captured, so the sequence can be asserted without touching the network."""
+    calls: list[list[str]] = []
+    monkeypatch.setattr(install, "_run", lambda cmd, what, log: calls.append(cmd))
+
+    install.clone_repo(lambda _msg: None)
+
+    flat = [" ".join(c) for c in calls]
+    assert any("clone" in c and "--no-checkout" in c for c in flat)
+    fetch = next(c for c in calls if "fetch" in c)
+    assert install.REF in fetch, "the fetch must name the pinned commit, not a branch"
+    checkout = next(c for c in calls if "checkout" in c)
+    assert "FETCH_HEAD" in checkout, "the SHA lands in FETCH_HEAD; it cannot be given to --branch"
