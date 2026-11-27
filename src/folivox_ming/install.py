@@ -27,8 +27,10 @@ from pathlib import Path
 ENGINE_ID = "ming-3.0-tts-0.5b"
 RUNTIME_ID = "ming-0.5b"
 REPO = "https://github.com/inclusionAI/Ming-3.0-tts"
-# The checkpoint and the code that reads it are released together; pin a commit here for a reproducible install.
-REF = "main"
+# The checkpoint and the code that reads it are released together, so pin the commit the GPU smoke test passed
+# on. A branch name would make `--check` compare against a moving target: the marker records "main", main moves,
+# and every install silently re-clones and re-downloads ~3 GB.
+REF = "c88c023ea6ccc08fd1e7a1d289cb6246c21deff1"
 MODEL = "inclusionAI/Ming-3.0-tts-0.5b"
 PYTHON = "3.11"
 READY = "ready.json"
@@ -149,14 +151,27 @@ def ensure_runtime(log: Log = print) -> Path:
     return py
 
 
+def clone_repo(log: Log = print) -> None:
+    """Fetch exactly ``REF`` — a commit, not a branch.
+
+    ``git clone --branch`` only accepts a branch or tag name, so a pinned SHA needs the fetch/detach pair. The
+    depth of 1 keeps the ~215 MB of history off the wire; this is the only checkout this tool ever needs.
+    """
+    repo_dir().parent.mkdir(parents=True, exist_ok=True)
+    _run(["git", "clone", "--depth", "1", "--no-checkout", REPO, str(repo_dir())],
+         "Creating the Ming checkout", log)
+    _run(["git", "-C", str(repo_dir()), "fetch", "--depth", "1", "origin", REF],
+         f"Fetching the Ming code ({REF[:12]})", log)
+    _run(["git", "-C", str(repo_dir()), "checkout", "--detach", "FETCH_HEAD"],
+         "Checking out the pinned commit", log)
+
+
 def install(log: Log = print) -> None:
     """Clone the code, build the environment, fetch the checkpoint. Safe to run again (it continues)."""
     if not shutil.which("git"):
         raise InstallError("git is needed to fetch the Ming inference code")
     if not (repo_dir() / "ming_tts.py").is_file():
-        repo_dir().parent.mkdir(parents=True, exist_ok=True)
-        _run(["git", "clone", "--depth", "1", "--branch", REF, REPO, str(repo_dir())],
-             f"Fetching the Ming code ({REF})", log)
+        clone_repo(log)
     ensure_runtime(log)
     if not weights_present():
         _run([str(venv_python()), "-c",
