@@ -77,6 +77,17 @@ def test_it_builds_its_own_python_311():
     assert "PY = VENV" in text or '{PY}' in text, "commands no longer go through the venv interpreter"
 
 
+def test_pip_is_seeded_into_the_uv_venv():
+    """`uv venv` makes a venv with no pip, and every later cell runs `python -m pip`.
+
+    Without this line the notebook fails on Colab with `No module named pip` three times over, which is exactly
+    what it did. Seeded the way Folivox's own installer seeds it.
+    """
+    text = NB.read_text(encoding="utf-8")
+    assert "pip install --python {PY}" in text, (
+        "the notebook no longer seeds pip into the uv venv; `python -m pip` will fail with No module named pip")
+
+
 @pytest.mark.parametrize("index", range(20))
 def test_no_cell_imports_folivox_into_the_kernel(index):
     """The exact failure that broke cell 2 on Colab: a Folivox import that the kernel's Python cannot satisfy.
