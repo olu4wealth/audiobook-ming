@@ -50,6 +50,7 @@ used, all public modules rather than `folivox.tts.*` private classes:
 | `folivox.readers` — `read_book` | reading the Book |
 | `folivox.markup` — `find` | discovering the Book's Cast beside it |
 | `folivox.journal` — `Journal` | reading the render's Chapters, Takes and metadata |
+| `folivox.ui` — `ui_token`; `folivox.ui.app` — `create_app` | the studio on a remote host (`folivox_ming.serve`): Folivox exposes no `--host`, and `create_app(port=None)` is its own switch to accept a non-loopback `Host` |
 | `folivox.audio` — `audio_seconds` | measuring assembled audio |
 | `folivox.audio.assemble` — `BookMeta`, `ChapterAudio`, `build_chapter`, `run`, `write_m4b` | Assembly |
 

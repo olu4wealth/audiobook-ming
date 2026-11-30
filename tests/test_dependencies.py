@@ -48,9 +48,18 @@ def _imported_names(path: Path) -> set[str]:
 
 
 def _declared() -> set[str]:
+    """Every distribution this package can install: hard dependencies plus any optional extra.
+
+    Extras count because a module may legitimately live behind one — `serve.py` imports uvicorn, which is in the
+    `serve` extra rather than a hard dependency, so a plain install stays lean.
+    """
     project = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))["project"]
+    specs = list(project.get("dependencies", []))
+    for extra in project.get("optional-dependencies", {}).values():
+        specs.extend(extra)
+
     deps = set()
-    for spec in project.get("dependencies", []):
+    for spec in specs:
         name = spec.split(";")[0].split(">=")[0].split("==")[0].split("<")[0].split("[")[0]
         deps.add(name.strip().replace("_", "-").lower())
     return deps

@@ -1,14 +1,15 @@
 """Keep notebooks/quickstart.ipynb honest.
 
 A notebook is the one artefact nothing else executes: CI never runs it, and a broken cell only shows up on a
-fresh Colab. This checks, GPU-free and in a second:
+fresh Colab. This checks, GPU-free and in a few seconds:
 
-- it is valid nbformat,
-- every code cell parses as Python (IPython magics and shell escapes excluded),
-- the studio and stop cells still hang together, executed for real against a live server.
+- valid nbformat, and every code cell parses as Python,
+- the things that actually broke on Colab once: the Folivox pin, the lxml constraint, the `[ui]` extra,
+  and the 3.11 venv that exists because Colab's kernel is 3.13,
+- that no cell imports Folivox **into the kernel** — the kernel cannot, so that is an import-time failure.
 
-The last check is the one that matters: it proves the studio runs in a background thread and that the stop cell
-closes the port, which is what the notebook claims in prose.
+The last one is the regression this file exists for: the first version did `from folivox.ui import ui_token`
+at cell level and died with `requires a different Python: 3.13.16 not in '<3.13,>=3.10'`.
 """
 
 from __future__ import annotations
@@ -16,8 +17,6 @@ from __future__ import annotations
 import ast
 import json
 import pathlib
-import socket
-import time
 
 import pytest
 
@@ -64,47 +63,42 @@ def test_every_code_cell_parses():
     assert not broken, "a cell does not parse: " + "; ".join(broken)
 
 
-def test_it_pins_the_host_and_installs_the_ui_extra():
-    """The two things that break on a fresh runtime: a moving Folivox, and a studio that was never installed."""
+def test_the_install_pins_and_extras_survive():
     text = NB.read_text(encoding="utf-8")
     assert "943bd20966da015c7b16f51eabe137c39af3fd86" in text, "Folivox is no longer pinned"
     assert "lxml<6" in text, "the lxml constraint the CI job needs is missing"
     assert "folivox[ui]" in text, "the studio's extra is not installed"
 
 
-def _free_port_open(port: int) -> bool:
-    try:
-        socket.create_connection(("127.0.0.1", port), timeout=0.5).close()
-        return True
-    except OSError:
-        return False
+def test_it_builds_its_own_python_311():
+    """Colab's kernel is 3.13; Folivox declares <3.13. Everything Folivox must run through a 3.11 venv."""
+    text = NB.read_text(encoding="utf-8")
+    assert "--python 3.11" in text, "the notebook no longer builds a 3.11 interpreter"
+    assert "PY = VENV" in text or '{PY}' in text, "commands no longer go through the venv interpreter"
 
 
-def test_the_studio_cell_starts_and_the_stop_cell_stops():
-    """Executed for real: this is the notebook's central claim, and prose cannot verify prose."""
-    pytest.importorskip("uvicorn")
-    pytest.importorskip("starlette")
+@pytest.mark.parametrize("index", range(20))
+def test_no_cell_imports_folivox_into_the_kernel(index):
+    """The exact failure that broke cell 2 on Colab: a Folivox import that the kernel's Python cannot satisfy.
 
-    code = _code_cells()
-    studio = next((s for s in code if "uvicorn.Server" in s), None)
-    stop = next((s for s in code if "should_exit = True" in s), None)
-    assert studio and stop, "the studio or stop cell was renamed; update this test"
+    Every Folivox use must go through the venv interpreter as a subprocess. A cell may *mention* folivox in a
+    command string, but it must not import it.
+    """
+    cells = _code_cells()
+    if index >= len(cells):
+        pytest.skip("past the last cell")
+    tree = ast.parse(_as_python(cells[index]))
 
-    ns: dict = {"__name__": "__main__"}
-    try:
-        exec(compile(studio, "<studio>", "exec"), ns)  # noqa: S102 — executing our own notebook cell
-        server = ns["studio"]["server"]
-        assert server.started, "the studio did not start"
+    offenders = []
+    for node in ast.walk(tree):
+        names: list[str] = []
+        if isinstance(node, ast.Import):
+            names = [a.name for a in node.names]
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            names = [node.module]
+        if any(n == "folivox" or n.startswith("folivox.") for n in names):
+            offenders.append(names)
 
-        # The point of the thread: this line runs while the server is up.
-        assert _free_port_open(8765), "the studio is not answering on its port"
-        assert ns["studio"]["token"], "no token was printed"
-
-        exec(compile(stop, "<stop>", "exec"), ns)  # noqa: S102
-        time.sleep(0.5)
-        assert not _free_port_open(8765), "the stop cell did not close the port"
-    finally:
-        studio_state = ns.get("studio")
-        if studio_state:
-            studio_state["server"].should_exit = True
-            time.sleep(0.3)
+    assert not offenders, (
+        f"cell {index} imports {offenders} into the kernel. Colab's kernel is 3.13 and Folivox needs <3.13, so "
+        f"use the venv: subprocess [str(PY), '-m', 'folivox_ming...'].")

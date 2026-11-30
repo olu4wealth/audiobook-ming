@@ -30,6 +30,8 @@ ALLOWED = {
     "folivox.readers",
     "folivox.markup",
     "folivox.journal",
+    "folivox.ui",
+    "folivox.ui.app",
     "folivox.audio",
     "folivox.audio.assemble",
     "folivox.tts",
