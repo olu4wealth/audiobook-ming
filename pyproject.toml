@@ -18,7 +18,8 @@ dependencies = ["numpy", "soundfile>=0.12"]
 [project.optional-dependencies]
 install = ["huggingface_hub>=0.24"]
 # What CI runs. Declared here so a fresh clone can do `pip install -e .[dev]` and get the same tools the gate uses.
-dev = ["pytest>=8", "ruff>=0.6"]
+# uvicorn/starlette are here because tests/test_notebook.py executes the notebook's studio cell for real.
+dev = ["pytest>=8", "ruff>=0.6", "uvicorn>=0.30", "starlette>=0.37"]
 
 # The integration point: Folivox's Registry loads this entry point on first use and calls register().
 [project.entry-points."folivox.providers"]

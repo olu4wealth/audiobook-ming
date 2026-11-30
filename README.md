@@ -2,12 +2,21 @@
 
 Ming-3.0-tts as a speech engine for [Folivox](https://github.com/vatavale/folivox) audiobooks.
 
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/olu4wealth/audiobook-ming/blob/main/notebooks/quickstart.ipynb)
+
 A plugin, not a fork. Folivox handles parsing, chunking, the resumable journal and M4B assembly; this repo adds
 the `ming` engine through its provider registry ([ADR 0001](docs/adr/0001-ming-as-out-of-tree-provider.md)).
 
 ## Install
 
 Needs a CUDA GPU and `ffmpeg` on PATH.
+
+**No GPU of your own?** Open [the notebook](notebooks/quickstart.ipynb) on Colab (badge above) or import it into
+a Kaggle notebook — both give you a free T4. It starts the studio in a background thread, so you can download a
+finished chapter while the rest of the book is still rendering.
+
+> The notebook's studio listens on `0.0.0.0` with Folivox's Host check off so a tunnel can reach it; access
+> still needs the printed token. Personal use — treat the URL as a secret.
 
 ```bash
 pip install git+https://github.com/vatavale/folivox
