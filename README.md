@@ -16,6 +16,10 @@ python -m folivox_ming.install                               # ~3 GB checkpoint 
 folivox providers                                            # `ming` is listed now
 ```
 
+Folivox moves fast — markup/Cast support and `RenderOptions` fields have changed within weeks — so the engine
+was built and tested against one commit, `943bd20`. If `markup` or a render argument misbehaves, check
+`folivox --version` against the version the smoke test ran on (`0.1.0.366`).
+
 The engine repository stayed private until a real GPU render passed; that run has since passed (see
 [docs/smoke-test.md](docs/smoke-test.md)) and the repository is public, so the install above works as written.
 
