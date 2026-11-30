@@ -49,13 +49,17 @@ assembles the result: one file per chapter under `out/book.chapters/speed-1.1/`,
 `out/book.m4b`. Chapter files are cached per speed, so re-running with a different `--speed` reuses every
 Take and costs seconds.
 
+`--voice` takes a catalog id (`folivox voices`) or a path to your own WAV/FLAC. A file needs the words it says:
+pass `--voice-text "…"`, or leave a `.txt` of the same name beside it. Ming clones the voice from the recording
+and its transcript together, so a sample with no transcript is refused rather than guessed at.
+
 `render` takes only the flags below; it does not forward Folivox's own. For `--chapters`, `--preview`,
 `--depth`, `--max-chars` or `--expression-tags`, use Folivox's command directly — `folivox render --tts ming
 book.epub --chapters 1-3 --preview 500`. `folivox markup --help` covers the rest of the markup tooling
 (`export`, `import`, `check`, `speakers`, `auto`).
 
 ```
---out --work-dir --speed --device --voice --markup --no-markup --bitrate
+--out --work-dir --speed --device --voice --voice-text --markup --no-markup --bitrate
 ```
 
 Resuming is Folivox's: a stopped render continues when you run the same command again. Voices are the bundled

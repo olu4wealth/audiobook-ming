@@ -32,8 +32,32 @@ The engine lives in its **own** environment (the Engine environment) and is driv
 lines, the same way Folivox drives its Fish engines: the model is imported by a child process, never by the
 Folivox interpreter, so its torch and `transformers` versions cannot collide with Folivox's.
 
-Folivox core is used exactly as published. Nothing imports `folivox.*` internals beyond the documented
-`TTSEngine`, `ENGINES`, `Voice` and `memory` surfaces.
+## What of Folivox this package imports
+
+Folivox core is never modified. The original decision named only `TTSEngine`, `ENGINES`, `Voice` and `memory`.
+Assembly and the `render` command later needed more of Folivox's own machinery, and ADR 0002 requires it: a
+speed change must reuse Folivox's Takes and chapter files rather than re-deriving them. The surfaces actually
+used, all public modules rather than `folivox.tts.*` private classes:
+
+| Surface | Used for |
+|---|---|
+| `folivox.tts.base` — `TTSEngine`, `SynthTimeout`, `synth_timeout` | the engine contract and the per-fragment deadline |
+| `folivox.tts.voice` — `Voice` | the Narrator/character voice a Fragment is read in |
+| `folivox.tts` — `ENGINES` | registering `ming` |
+| `folivox.memory` — `release` | giving GPU memory back on `close()` |
+| `folivox.voices` — `find`, `default_for`, `all_voices` | resolving a catalog voice id or a recording path |
+| `folivox.pipeline` — `Events`, `RenderOptions`, `render` | running the render; our `render` command wraps it |
+| `folivox.readers` — `read_book` | reading the Book |
+| `folivox.markup` — `find` | discovering the Book's Cast beside it |
+| `folivox.journal` — `Journal` | reading the render's Chapters, Takes and metadata |
+| `folivox.audio` — `audio_seconds` | measuring assembled audio |
+| `folivox.audio.assemble` — `BookMeta`, `ChapterAudio`, `build_chapter`, `run`, `write_m4b` | Assembly |
+
+**One undocumented write.** Assembly records its per-speed cache as a journal meta key,
+`ming_assembly_<chapter>`, holding the chapter signature, the speed and the output size. That is our own key in
+Folivox's key/value table — it does not shadow or reinterpret any `chapter_sig_*` / `chapter_dur_*` key Folivox
+writes. The alternative (a sidecar file beside the journal) was rejected: it would split one chapter's state
+across two stores and can go stale independently.
 
 ## Consequences
 
@@ -44,5 +68,8 @@ Folivox core is used exactly as published. Nothing imports `folivox.*` internals
 - The provider owns what Folivox's catalogue would have given it: installing the weights (Hugging Face),
   creating the environment, the `is_ready` check and the "install it first" error message.
 - A crash or an OOM kill inside Ming is a Worker death with a readable message, not a dead audiobook render.
+- **Cost of the wider surface:** this package tracks Folivox's internals, so an upstream rename in
+  `pipeline` / `journal` / `audio.assemble` is a breaking change for us. `tests/test_signature_pin.py` pins the
+  one formula we copy rather than call; the rest fail loudly at import.
 - Cost: `folivox engines …` does not list Ming; the Ming install command carries that job
   (`python -m folivox_ming.install`).

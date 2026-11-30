@@ -230,12 +230,26 @@ class MingEngine(TTSEngine):
         task, language_id = MING_TASKS[language_for(text)]
         self._calls += 1
         out = Path(self._tmp.name) / f"out-{self._calls}.npy"
-        rep = self._worker.call({"cmd": "synth", "id": self._calls, "text": text,
-                                 "ref": {"wav": str(self._reference(voice)), "text": voice.transcript},
-                                 "task": task, "language_id": language_id, "seed": seed,
-                                 "sample_rate": self.sample_rate, "out": str(out)},
-                                synth_timeout(len(text)))
+        try:
+            rep = self._worker.call({"cmd": "synth", "id": self._calls, "text": text,
+                                     "ref": {"wav": str(self._reference(voice)), "text": voice.transcript},
+                                     "task": task, "language_id": language_id, "seed": seed,
+                                     "sample_rate": self.sample_rate, "out": str(out)},
+                                    synth_timeout(len(text)))
+        except (SynthTimeout, MingError):
+            # The worker is killed on a timeout and is already dead after a crash. Keep pointing at it and
+            # start() would early-return forever: every later fragment fails, which breaks a render served by
+            # the long-lived studio (it catches errors per request and reuses the engine). Dropping it here lets
+            # the next call start a fresh worker — the model reloads, which is the price of not being wedged.
+            self._discard_worker()
+            raise
         audio = np.load(out).astype(np.float32)
         out.unlink(missing_ok=True)
         self.peak_gb = max(self.peak_gb, float(rep.get("peak_gb", 0.0)))
         return audio, float(rep["seconds"])
+
+    def _discard_worker(self) -> None:
+        """Close and forget the worker so the next ``start()`` builds a new one."""
+        if self._worker is not None:
+            self._worker.close()
+            self._worker = None

@@ -72,6 +72,56 @@ def test_a_second_speed_reuses_the_takes(tmp_path, book_file, work_folder, stub_
     assert (tmp_path / "b.chapters" / "speed-0.9").is_dir()
 
 
+def _recording(tmp_path, name="mine.wav"):
+    import numpy as np
+    import soundfile as sf
+
+    path = tmp_path / name
+    sf.write(str(path), np.zeros(44100, dtype=np.float32), 44100, subtype="PCM_16")
+    return path
+
+
+def test_your_own_recording_is_accepted_with_a_transcript(tmp_path, book_file, work_folder):
+    """Story 8: supply your own recording and transcript as the Narrator voice."""
+    mine = _recording(tmp_path)
+
+    code, seen = _opts_for(tmp_path, book_file, work_folder,
+                           ["--voice", str(mine), "--voice-text", "These are the words I said."])
+
+    assert code == 0
+    assert seen["voice_wav"] == mine
+    assert seen["voice_text"] == "These are the words I said."
+
+
+def test_a_transcript_beside_the_recording_is_used(tmp_path, book_file, work_folder):
+    mine = _recording(tmp_path)
+    (tmp_path / "mine.txt").write_text("words from the sidecar\n", encoding="utf-8")
+
+    code, seen = _opts_for(tmp_path, book_file, work_folder, ["--voice", str(mine)])
+
+    assert code == 0
+    assert seen["voice_text"] == "words from the sidecar"
+
+
+def test_a_recording_without_a_transcript_is_refused(tmp_path, book_file, work_folder, capsys):
+    """Guessing the transcript would silently clone the wrong voice; Ming needs the real words."""
+    mine = _recording(tmp_path)
+
+    code, _ = _opts_for(tmp_path, book_file, work_folder, ["--voice", str(mine)])
+
+    assert code != 0
+    err = capsys.readouterr().err
+    assert "transcript" in err.lower()
+    assert "--voice-text" in err
+
+
+def test_an_unknown_voice_name_names_the_catalog(tmp_path, book_file, work_folder, capsys):
+    code, _ = _opts_for(tmp_path, book_file, work_folder, ["--voice", "no-such-voice"])
+
+    assert code != 0
+    assert "en-kalynda" in capsys.readouterr().err
+
+
 def test_the_narrator_transcript_reaches_the_render(tmp_path, book_file, work_folder, stub_render):
     """Ming clones a voice from a sample *and its transcript*; without it Folivox refuses to start.
 

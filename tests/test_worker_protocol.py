@@ -129,6 +129,23 @@ def test_a_silent_worker_times_out_with_a_resume_hint(engine, voice, monkeypatch
     assert "run the same command again" in str(excinfo.value).lower()
 
 
+def test_the_engine_recovers_after_a_timeout(engine, voice, monkeypatch):
+    """A timeout kills the worker; the engine must be able to start a new one.
+
+    `folivox ui` is one long-lived process serving render after render, and it catches errors per request. If the
+    engine keeps pointing at the killed worker, every later render in that studio is dead — and the resume hint
+    the error prints ("run the same command again") would be a lie for anything in-process.
+    """
+    monkeypatch.setenv("FOLIVOX_SYNTH_TIMEOUT", "2")
+    engine.start(voice)
+
+    with pytest.raises(SynthTimeout):
+        engine.synthesize_audio("HANG", voice, seed=1, speed=1.0)
+
+    audio, _ = engine.synthesize_audio("Hello again.", voice, seed=1, speed=1.0)
+    assert len(audio) > 0, "the engine kept a dead worker and could not synthesise again"
+
+
 def test_close_leaves_no_child_process(engine, voice):
     engine.start(voice)
     worker = engine._worker

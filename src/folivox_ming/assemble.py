@@ -140,7 +140,13 @@ def _cache_key(chapter: int) -> str:
 
 
 def _signature(chunks) -> str:
-    """The same chapter identity Folivox uses for its own cache: the Takes and their pauses."""
+    """The chapter identity Folivox uses for its own cache: sha1 of ``key:pause`` for each Take, joined.
+
+    Copied from ``folivox/pipeline.py`` (the line that sets ``sig`` in ``pipeline.assemble``), because Folivox
+    computes it inline and exposes no helper. It only has to agree with itself across our own runs — but if
+    upstream ever changes the formula, our cache would silently stop matching instead of erroring, so
+    ``tests/test_signature_pin.py`` fails the suite when that source line moves.
+    """
     return hashlib.sha1("|".join(f"{c.key}:{c.pause}" for c in chunks).encode()).hexdigest()
 
 

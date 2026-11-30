@@ -43,7 +43,10 @@ def build_parser() -> argparse.ArgumentParser:
     cmd.add_argument("--speed", type=float, default=1.0,
                      help="reading speed, applied at Assembly (default 1.0)")
     cmd.add_argument("--device", default="auto", help="auto, cuda or cpu")
-    cmd.add_argument("--voice", default="russlib", help="Narrator voice id from the Folivox catalog")
+    cmd.add_argument("--voice", default="russlib",
+                     help="Narrator voice: a catalog id, or your own WAV/FLAC recording")
+    cmd.add_argument("--voice-text", default=None,
+                     help="what the voice recording says (needed when --voice is a file)")
     cmd.add_argument("--markup", type=Path, default=None,
                      help="speakers and expression tags (default: <book>.markup.json beside the book)")
     cmd.add_argument("--no-markup", action="store_true", help="ignore the book's markup")
@@ -68,13 +71,13 @@ def render_and_assemble(args: argparse.Namespace, events: Events) -> Path:
     book = read_book(args.book)
     for note in getattr(book, "warnings", []):
         events.warning(note)
-    narrator = _voice(args.voice)
+    wav, transcript, narrator_name = _voice(args.voice, args.voice_text, book.lang)
     opts = RenderOptions(output=args.out, work_dir=args.work_dir, tts=ENGINE, device=args.device,
-                         voice_wav=Path(narrator.path), voice_text=narrator.transcript,
+                         voice_wav=wav, voice_text=transcript,
                          markup=_markup(args), bitrate=args.bitrate)
     render(book, opts, events)
     meta = BookMeta(title=book.title or args.book.stem, author=book.author, year=book.year,
-                    comment=book.annotation, narrator=narrator.name)
+                    comment=book.annotation, narrator=narrator_name)
     return assemble(opts.resolved_work_dir(), args.out, speed=args.speed, meta=meta, cover=book.cover,
                     events=events, bitrate=args.bitrate)
 
@@ -97,10 +100,31 @@ def _markup(args: argparse.Namespace) -> Path | None:
     return markups.find(args.book)
 
 
-def _voice(voice_id: str):
+def _voice(voice: str, voice_text: str | None = None, book_lang: str = "") -> tuple[Path, str | None, str]:
+    """The Narrator as ``(recording, transcript, name)``: a catalog id, or your own WAV/FLAC.
+
+    Ming clones a voice from a sample *and its transcript*, so a file needs the words it says. Mirrors Folivox's
+    own resolver: a catalog id brings its transcript, a path brings none unless ``--voice-text`` names one (or a
+    ``.txt`` sits beside it).
+    """
     from folivox import voices
 
-    entry = voices.find(voice_id)
-    if entry is None:
-        raise ValueError(f"unknown Narrator voice {voice_id!r}: run `folivox voices` to list them")
-    return entry
+    entry = voices.find(voice) if voice else voices.default_for(book_lang or "ru")
+    if entry is not None:
+        return Path(entry.path), voice_text or entry.transcript, entry.name
+
+    path = Path(voice).expanduser()
+    if not path.is_file():
+        known = ", ".join(v.id for v in voices.all_voices())
+        raise ValueError(f"unknown Narrator voice {voice!r} (catalog: {known}) — or give a WAV/FLAC path")
+
+    if voice_text:
+        text = voice_text
+    else:
+        beside = path.with_suffix(".txt")
+        text = beside.read_text(encoding="utf-8").strip() if beside.is_file() else None
+    if not text:
+        raise ValueError(
+            f"{path.name} needs its transcript: pass --voice-text \"the words the sample says\", or write them "
+            f"to {beside.name} beside it. Ming clones a voice from the recording and the text together.")
+    return path, text, path.stem
