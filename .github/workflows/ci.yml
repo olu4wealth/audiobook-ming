@@ -36,6 +36,12 @@ jobs:
           # libxml2 headers to build. Without this the job fails for a reason unrelated to this package.
           pip install -e ".[dev]" -c constraints.txt
 
+      # Not a Python package, and not implied by anything in pyproject: ffmpeg is the audio tool this package
+      # drives for real (Assembly's atempo, reference-voice conversion, M4B encoding). A Windows dev machine has
+      # it; a bare Ubuntu runner does not, so the suite fails 33 tests without this step.
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
       - name: Lint
         run: ruff check .
 

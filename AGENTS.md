@@ -18,8 +18,9 @@ Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents
 
 ### Host and environment
 
-Two things the environment cannot tell you until a call fails:
+Three things the environment cannot tell you until a call fails:
 
 - **Folivox is the host, not a dependency** (ADR 0001). The suite imports it, so install it before running anything: `pip install "git+https://github.com/vatavale/folivox@943bd20966da015c7b16f51eabe137c39af3fd86"`. The pin matters — upstream moves fast and its API has changed within weeks.
+- **ffmpeg must be on PATH.** Not a Python package and not implied by `pyproject.toml`: Assembly's `atempo`, reference-voice conversion and M4B encoding all shell out to it. 33 tests fail with `FFmpegMissing` without it. Windows here has it; a bare Ubuntu runner needs `apt-get install ffmpeg`. Not strictly a shell quirk, though it fails the same way — a call, not a hint.
 - **The default shell is `cmd.exe`**, where `head`, `tail`, `du` and `grep` do not exist. Use the `powershell` tool for pipelines, and read/write non-ASCII with `[IO.File]::ReadAllText($p, [Text.Encoding]::UTF8)` — piping through `Get-Content` re-encodes as cp1252 and corrupts em dashes and CJK.
 
