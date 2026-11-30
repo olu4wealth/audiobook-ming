@@ -40,7 +40,7 @@ environment (`conda install -c conda-forge pynini==2.1.6`) if you want normalize
 ## Render
 
 ```bash
-folivox markup book.epub                     # cast: narrator + characters, saved as book.markup.json
+folivox markup speaker book.epub 1 --name Anna --voice en-anna-simon   # a Cast, saved as book.markup.json
 python -m folivox_ming render book.epub --out out/book.m4b --voice en-kalynda --speed 1.1
 ```
 
@@ -49,9 +49,18 @@ assembles the result: one file per chapter under `out/book.chapters/speed-1.1/`,
 `out/book.m4b`. Chapter files are cached per speed, so re-running with a different `--speed` reuses every
 Take and costs seconds.
 
-Everything else is Folivox's: `--chapters`, `--preview`, resuming a stopped render, `folivox ui` for the
-studio. Voices are the bundled LibriVox readers or your own recording plus transcript — the engine clones
-whatever reference the markup names, one voice per speaker.
+`render` takes only the flags below; it does not forward Folivox's own. For `--chapters`, `--preview`,
+`--depth`, `--max-chars` or `--expression-tags`, use Folivox's command directly — `folivox render --tts ming
+book.epub --chapters 1-3 --preview 500`. `folivox markup --help` covers the rest of the markup tooling
+(`export`, `import`, `check`, `speakers`, `auto`).
+
+```
+--out --work-dir --speed --device --voice --markup --no-markup --bitrate
+```
+
+Resuming is Folivox's: a stopped render continues when you run the same command again. Voices are the bundled
+LibriVox readers or your own recording plus transcript — the engine clones whatever reference the markup names,
+one voice per speaker. `.markup.json` beside the book is picked up automatically; `--no-markup` ignores it.
 
 Reading speed is **not** passed to Folivox (`--speed` only re-keys takes, and this model has no speed
 parameter). It is applied at assembly with `atempo`, so changing it never re-synthesises anything — see
