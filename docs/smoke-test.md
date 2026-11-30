@@ -3,8 +3,8 @@
 The one thing no local test can settle: that Ming loads, what it actually costs, and what sample rate it
 really answers in. One chapter, one bundled voice, about ten minutes of setup.
 
-**Result: passed.** Tesla T4 (15.3 GB), `en-kalynda`, one chapter — a render at speed 1.0 and a second pass at
-1.1 through the same work folder. See [Results from the passing run](#results-from-the-passing-run).
+**Result: passed.** Tesla T4 (15.3 GB), `en-kalynda`, one chapter — a render at speed 1.0, a second pass at 1.1
+through the same work folder, and a two-speaker Cast. See [Results from the passing run](#results-from-the-passing-run).
 
 Everything here runs on a Kaggle notebook (free 16 GB GPU). Nothing else in the project needs it: the test
 suite runs without a GPU, and the installer's clone/environment/checkpoint steps are already verified on a
@@ -94,6 +94,9 @@ Paste back:
 - **A second render at another speed through the same work folder** — seconds, not a re-render, if the Takes
   are untouched and the M4B comes out shorter by the speed factor. That is the ADR 0002 claim; measure it,
   don't assume it.
+- **A two-speaker Book**, from the journal: the speaker id and engine voice id of each Fragment. A Cast that is
+  not bound looks exactly like success — one narrator, one voice, correct audio — so this is the only check
+  that tells the difference.
 
 ## What to do with a failure
 
@@ -134,6 +137,20 @@ Kaggle, Tesla T4 (15,360 MiB), driver 580.178.04, one chapter, `en-kalynda`. Two
 This is ADR 0002's claim, measured rather than argued: the second run's stderr has no "Loading TTS model" and
 no "Warming up" — it goes straight from planning to `Encoding M4B`. The model was never loaded, no Take was
 re-synthesized, and the audio came out 1.1x shorter because `atempo` did the work at Assembly.
+
+### The Cast: two speakers, two voices
+
+A third phase renders a Book whose markup gives the second paragraph to a character. Without the markup bound,
+this passes while producing one flat narrator, so the check is the journal's own record of who spoke:
+
+| Fragment | Speaker | Engine voice |
+|---|---|---|
+| `The keeper reached the lantern room…` | 0 (narrator) | *(blank: the book's main voice)* |
+| `Anna said: the boats are coming in…` | 1 (Anna) | `e7be122469a05c8b` |
+
+Two Takes, 5.49 s, and the two Fragments carry different engine voice ids — Anna's resolves to
+`en-anna-simon`, the narrator's to `en-kalynda`. A blank narrator voice is correct, not a bug: Folivox records
+`vid if speaker else ""` and speaker 0 means "the book's main voice".
 
 Everything here is real: the checkpoint loaded, the warm-up learned 44.1 kHz, the Takes were synthesized on the
 card, and both chaptered M4Bs play.
