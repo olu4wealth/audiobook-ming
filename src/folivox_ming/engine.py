@@ -8,6 +8,7 @@ closing it gives the GPU memory back.
 from __future__ import annotations
 
 import collections
+import contextlib
 import json
 import queue
 import subprocess
@@ -19,10 +20,10 @@ from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
-
 from folivox import memory
 from folivox.tts.base import SynthTimeout, TTSEngine, synth_timeout
 from folivox.tts.voice import Voice
+
 from folivox_ming import install
 
 WORKER = Path(__file__).with_name("worker.py")
@@ -133,10 +134,10 @@ class _Worker:
     def kill(self) -> None:
         if self.proc.poll() is None:
             self.proc.kill()
-            try:
-                self.proc.wait(timeout=10)  # reap it: the GPU memory is released only when the process is gone
-            except subprocess.TimeoutExpired:
-                pass
+            # Reap it: the GPU memory is released only when the process is gone. A timeout here means the OS is
+            # still tearing it down, which is not ours to wait on.
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                self.proc.wait(timeout=10)
 
     def close(self) -> None:
         if self.proc.poll() is None:
@@ -147,10 +148,9 @@ class _Worker:
             except Exception:  # noqa: BLE001
                 self.kill()
         for pipe in (self.proc.stdin, self.proc.stdout, self.proc.stderr):
-            try:
+            # A pipe already closed by the child raises here; closing is best-effort teardown, not a failure.
+            with contextlib.suppress(Exception):
                 pipe.close()  # type: ignore[union-attr]
-            except Exception:  # noqa: BLE001
-                pass
 
 
 class MingEngine(TTSEngine):

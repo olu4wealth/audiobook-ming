@@ -51,7 +51,7 @@ def build_work_folder(root: Path, chapters: list[str], *, rendered: int | None =
     limit = len(chapters) if rendered is None else rendered
     chapters_dir = work / "chapters"
     chapters_dir.mkdir(parents=True, exist_ok=True)
-    for chunk, (ci, _title) in zip(journal.chunks(), journal.chapters()):
+    for chunk, (ci, _title) in zip(journal.chunks(), journal.chapters(), strict=True):
         if ci >= limit:
             continue
         sf.write(str(journal.audio_path(chunk.key)), _tone(tone_seconds, SAMPLE_RATE), SAMPLE_RATE,

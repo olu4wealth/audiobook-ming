@@ -1,0 +1,43 @@
+name: CI
+
+# The repo had no guardrail at all: lint, tests and the import-vs-ADR checks ran only when someone remembered
+# to run them by hand. This is that memory, kept in one place.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The range pyproject declares (`requires-python = ">=3.10,<3.13"`), so a floor-only test does not hide a
+        # 3.10 incompatibility behind a green 3.12 run.
+        python-version: ["3.10", "3.12"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          # The host tool this package plugs into. Installed first because it is deliberately not a dependency of
+          # this package (ADR 0001) yet every test imports it. Pinned to the commit the GPU smoke test passed on.
+          pip install "git+https://github.com/vatavale/folivox@943bd20966da015c7b16f51eabe137c39af3fd86"
+          # Constraints mirror the Kaggle harness: upstream declares `lxml>=5`, the newest picks 6.x which needs
+          # libxml2 headers to build. Without this the job fails for a reason unrelated to this package.
+          pip install -e ".[dev]" -c constraints.txt
+
+      - name: Lint
+        run: ruff check .
+
+      - name: Test
+        run: python -m pytest -q

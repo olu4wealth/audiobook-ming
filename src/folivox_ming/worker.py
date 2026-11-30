@@ -18,6 +18,7 @@ when the model answers with another one (a different task may), so one book neve
 Any failure replies {"ok": false, "error": "..."}; the process stays alive for the next request.
 """
 
+import contextlib
 import json
 import os
 import sys
@@ -58,7 +59,6 @@ def main() -> None:
                     os.environ["CUDA_VISIBLE_DEVICES"] = ""  # before torch is imported
                 sys.path.insert(0, req["repo_dir"])
                 import soundfile  # noqa: F401 — fail here, not inside the first synthesis
-
                 from ming_tts import MingTTS
 
                 STATE["model"] = MingTTS(req["model_dir"], text_normalization=_has_pynini())
@@ -107,20 +107,18 @@ def generate(text: str, ref_wav: str, ref_text: str, task: str, language_id: str
     import torch
 
     model = STATE["model"]
-    try:
+    # Seeding is a reproducibility nicety: a torch build that rejects the seed must not lose the take.
+    with contextlib.suppress(Exception):
         torch.manual_seed(int(seed))
-    except Exception:  # noqa: BLE001
-        pass
     out = os.path.join(SCRATCH, f"take-{time.time_ns()}.wav")
     try:
         model.synthesize(task=task, language_id=language_id, text=text, prompt_wav_path=ref_wav,
                          prompt_text=ref_text, use_spk_emb=True, output_path=out)
         audio, sr = sf.read(out, dtype="float32", always_2d=False)
     finally:
-        try:
+        # The model wrote this scratch WAV; failing to delete it must not mask a real synthesis error.
+        with contextlib.suppress(OSError):
             os.remove(out)
-        except OSError:
-            pass
     if audio.ndim > 1:
         audio = audio.mean(axis=1)
     if target_rate and int(target_rate) != int(sr):

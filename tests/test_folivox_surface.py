@@ -47,9 +47,9 @@ def _modules_in_imports() -> set[str]:
             if isinstance(node, ast.Import):
                 found.update(a.name for a in node.names
                              if a.name == "folivox" or a.name.startswith("folivox."))
-            elif isinstance(node, ast.ImportFrom) and node.module:
-                if node.module == "folivox" or node.module.startswith("folivox."):
-                    found.add(node.module)
+            elif isinstance(node, ast.ImportFrom) and node.module and (
+                    node.module == "folivox" or node.module.startswith("folivox.")):
+                found.add(node.module)
     return found
 
 

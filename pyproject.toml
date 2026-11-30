@@ -17,6 +17,8 @@ dependencies = ["numpy", "soundfile>=0.12"]
 
 [project.optional-dependencies]
 install = ["huggingface_hub>=0.24"]
+# What CI runs. Declared here so a fresh clone can do `pip install -e .[dev]` and get the same tools the gate uses.
+dev = ["pytest>=8", "ruff>=0.6"]
 
 # The integration point: Folivox's Registry loads this entry point on first use and calls register().
 [project.entry-points."folivox.providers"]
@@ -27,3 +29,20 @@ package-dir = { "" = "src" }
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+# Pinned deliberately: ruff's shipped default set has grown across versions, so an unpinned rule set means a
+# local run and a CI run on a different ruff version disagree about what "clean" is.
+target-version = "py310"
+line-length = 110
+extend-exclude = [".ref", ".scratch", "build", "dist"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "C4", "SIM"]
+ignore = [
+    "E501",  # line length is handled by the formatter's budget, and long help strings read better unbroken
+]
+

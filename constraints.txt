@@ -1,0 +1,7 @@
+# Upper bounds that keep installation reproducible across fresh hosts.
+#
+# lxml: Folivox declares `lxml>=5`. The resolver now picks 6.x, which has no wheel for some platforms and then
+# tries to compile against libxml2 development headers the image may not carry — the Kaggle smoke test failed on
+# exactly this before the constraint was added. Keep it here rather than in the harness script so CI and the GPU
+# run cannot drift apart.
+lxml<6
