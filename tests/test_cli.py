@@ -95,6 +95,61 @@ def test_the_narrator_transcript_reaches_the_render(tmp_path, book_file, work_fo
     assert opts_seen["voice_text"], "the voice sample's transcript was not passed to the render"
 
 
+def _opts_for(tmp_path, book_file, work_folder, argv_extra=()):
+    """Run the CLI and return the RenderOptions it handed to render(), without rendering anything."""
+    seen = {}
+
+    def capture(book, opts, events=None):
+        seen.update(vars(opts))
+        return opts.output  # no synthesis: the work folder is already a finished render
+
+    original = cli.render
+    cli.render = capture  # type: ignore[assignment]
+    try:
+        code = cli.main(["render", str(book_file), "--out", str(tmp_path / "book.m4b"),
+                         "--work-dir", str(work_folder.dir), "--voice", "en-kalynda", *argv_extra])
+    finally:
+        cli.render = original  # type: ignore[assignment]
+    return code, seen
+
+
+def test_markup_beside_the_book_is_picked_up(tmp_path, book_file, work_folder):
+    """Folivox binds a Cast only when opts.markup is set; passing None reads a novel as one flat narrator.
+
+    Folivox's own CLI discovers <book>.markup.json itself, so a plugin that forgets loses the Cast silently.
+    """
+    markup = book_file.with_name(book_file.stem + ".markup.json")
+    markup.write_text("{}", encoding="utf-8")
+
+    code, seen = _opts_for(tmp_path, book_file, work_folder)
+
+    assert code == 0
+    assert seen["markup"] == markup, "the markup beside the book was not passed to the render"
+
+
+def test_no_markup_opts_out(tmp_path, book_file, work_folder):
+    book_file.with_name(book_file.stem + ".markup.json").write_text("{}", encoding="utf-8")
+
+    code, seen = _opts_for(tmp_path, book_file, work_folder, ["--no-markup"])
+
+    assert code == 0
+    assert seen["markup"] is None
+
+
+def test_a_named_markup_that_does_not_exist_is_refused(tmp_path, book_file, work_folder, capsys):
+    code, seen = _opts_for(tmp_path, book_file, work_folder, ["--markup", str(tmp_path / "missing.json")])
+
+    assert code != 0
+    assert "markup" in capsys.readouterr().err.lower()
+
+
+def test_a_book_without_markup_still_renders(tmp_path, book_file, work_folder):
+    code, seen = _opts_for(tmp_path, book_file, work_folder)
+
+    assert code == 0
+    assert seen["markup"] is None
+
+
 def test_impossible_speed_fails_before_rendering(tmp_path, book_file, work_folder, stub_render, capsys):
     code = _run(["render", str(book_file), "--out", str(tmp_path / "book.m4b"),
                  "--work-dir", str(work_folder.dir), "--speed", "0"])

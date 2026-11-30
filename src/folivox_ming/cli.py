@@ -44,6 +44,9 @@ def build_parser() -> argparse.ArgumentParser:
                      help="reading speed, applied at Assembly (default 1.0)")
     cmd.add_argument("--device", default="auto", help="auto, cuda or cpu")
     cmd.add_argument("--voice", default="russlib", help="Narrator voice id from the Folivox catalog")
+    cmd.add_argument("--markup", type=Path, default=None,
+                     help="speakers and expression tags (default: <book>.markup.json beside the book)")
+    cmd.add_argument("--no-markup", action="store_true", help="ignore the book's markup")
     cmd.add_argument("--bitrate", default="64k", help="M4B audio bitrate (default 64k)")
     return parser
 
@@ -68,12 +71,30 @@ def render_and_assemble(args: argparse.Namespace, events: Events) -> Path:
     narrator = _voice(args.voice)
     opts = RenderOptions(output=args.out, work_dir=args.work_dir, tts=ENGINE, device=args.device,
                          voice_wav=Path(narrator.path), voice_text=narrator.transcript,
-                         bitrate=args.bitrate)
+                         markup=_markup(args), bitrate=args.bitrate)
     render(book, opts, events)
     meta = BookMeta(title=book.title or args.book.stem, author=book.author, year=book.year,
                     comment=book.annotation, narrator=narrator.name)
     return assemble(opts.resolved_work_dir(), args.out, speed=args.speed, meta=meta, cover=book.cover,
                     events=events, bitrate=args.bitrate)
+
+
+def _markup(args: argparse.Namespace) -> Path | None:
+    """The book's markup: the named file, or ``<book>.markup.json`` beside it.
+
+    Folivox does this discovery in its own CLI (`markup or markups.find(book_path)`), and the pipeline only binds
+    a Cast when ``opts.markup`` is set — so passing None, which is RenderOptions' default, silently reads a
+    multi-speaker book as one flat narrator.
+    """
+    if args.no_markup:
+        return None
+    if args.markup is not None:
+        if not args.markup.is_file():
+            raise ValueError(f"markup file not found: {args.markup}")
+        return args.markup
+    from folivox import markup as markups
+
+    return markups.find(args.book)
 
 
 def _voice(voice_id: str):
