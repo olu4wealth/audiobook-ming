@@ -1,0 +1,45 @@
+name: Kaggle kernel
+
+# Publishes notebooks/quickstart.ipynb as a public Kaggle version. Viewers open it and their "Copy & Edit"
+# runs on their own account and quota; this account is only spent when `run` is true.
+#
+# The default is `--no-run`: a public version that never executed cannot leak a token or a rendered Output,
+# and costs no GPU minutes. Trigger it by hand, or on a release.
+
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: Execute the kernel after pushing (spends this account's GPU quota)
+        type: boolean
+        default: false
+  release:
+    types: [published]
+
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Push to Kaggle
+        env:
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+          KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+          RUN: ${{ github.event.inputs.run }}
+        run: |
+          if [ -z "$KAGGLE_API_TOKEN" ] && { [ -z "$KAGGLE_USERNAME" ] || [ -z "$KAGGLE_KEY" ]; }; then
+            echo "No Kaggle credentials in this repository; skipping."
+            exit 0
+          fi
+          python -m pip install --quiet kaggle
+          if [ "$RUN" = "true" ]; then
+            kaggle kernels push -p .
+          else
+            kaggle kernels push -p . --no-run
+          fi

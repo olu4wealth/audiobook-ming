@@ -1,0 +1,45 @@
+"""The hosted launcher contract.
+
+The notebook runs on a free GPU from the repository, so two artefacts outside it have to stay true:
+
+- `kernel-metadata.json`, the Kaggle copy CI publishes. It is public *code only* — viewers run their own
+  copies on their own quota, and nothing here lets a stranger use the owner's account.
+- `.github/workflows/kaggle.yml`, which pushes that copy and refuses to execute it by default, so no token or
+  rendered Output ever lands in a public version.
+"""
+
+from __future__ import annotations
+
+import json
+import pathlib
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+METADATA = ROOT / "kernel-metadata.json"
+WORKFLOW = ROOT / ".github" / "workflows" / "kaggle.yml"
+
+
+def test_the_kaggle_kernel_is_public_and_code_only():
+    meta = json.loads(METADATA.read_text(encoding="utf-8"))
+
+    assert meta["id"] == "femiaboderin/folivox-ming-quickstart"
+    assert meta["is_private"] is False, "a private kernel cannot be launched from the repository"
+    assert meta["enable_internet"] is True, "the notebook installs from git and Hugging Face"
+    assert meta["machine_shape"] == "NvidiaTeslaT4", "the free GPU the notebook is written for"
+    assert (ROOT / meta["code_file"]).is_file(), "code_file must point at the notebook"
+
+
+def test_the_workflow_pushes_without_executing_by_default():
+    """A public version that never ran cannot leak a token or an Output, and spends no GPU quota."""
+    text = WORKFLOW.read_text(encoding="utf-8")
+
+    assert "workflow_dispatch" in text, "the owner triggers the publish by hand"
+    assert "--no-run" in text, "the public version must be code only"
+    assert "secrets.KAGGLE" in text, "the push needs Kaggle credentials from repository secrets"
+
+
+def test_the_workflow_skips_cleanly_without_credentials():
+    """A fork has no secrets; a red job there teaches the wrong lesson."""
+    text = WORKFLOW.read_text(encoding="utf-8")
+
+    assert 'if [ -z "$KAGGLE_API_TOKEN" ]' in text, "the guard must test the credential, not just be a comment"
+    assert "exit 0" in text, "missing credentials must skip the job, not fail it"

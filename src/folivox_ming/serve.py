@@ -5,8 +5,7 @@ impossible for a hosted notebook: a tunnel or a notebook proxy arrives with its 
 ``--host``, so this module does the one thing its own ``run()`` cannot — ``create_app(port=None)``, which stands
 the DNS-rebinding guard down, served on whatever interface you ask for.
 
-The token guard is separate from the Host guard and stays on. Verified: with the guard off, ``/api/`` answers
-401 without the token and 200 with it.
+The token guard is separate from the Host guard and stays on.
 
 Run it as a subprocess from a notebook so the kernel stays free:
 
@@ -32,12 +31,11 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
-        import uvicorn  # noqa: F401
+        import uvicorn
     except ImportError:
-        print("The studio needs extra packages: pip install 'folivox[ui]'", file=sys.stderr)
+        print("The studio needs extra packages: pip install 'folivox-ming[serve]'", file=sys.stderr)
         return 1
 
-    import uvicorn
     from folivox.ui import ui_token
     from folivox.ui.app import create_app
 

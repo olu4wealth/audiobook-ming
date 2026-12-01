@@ -1,0 +1,77 @@
+# Running on a hosted GPU
+
+The notebook, [`notebooks/quickstart.ipynb`](../notebooks/quickstart.ipynb), is a **Launcher**: it installs
+this package into a fresh session and runs the same engine and render the CLI uses. Nothing about the render is
+different on a hosted GPU; only where the files live and how you reach them.
+
+- **Colab** — [open the notebook](https://colab.research.google.com/github/olu4wealth/audiobook-ming/blob/main/notebooks/quickstart.ipynb).
+  No clone. It opens a copy; save to GitHub explicitly if you change it.
+- **Kaggle** — [the published Kaggle Kernel](https://www.kaggle.com/code/femiaboderin/folivox-ming-quickstart).
+  `Copy & Edit` gives you your own version; it runs on your account and your quota.
+
+Both give a free T4. Neither tracks the repository after it opens: the copy you run is yours.
+
+## Colab
+
+Run the cells top to bottom. The studio starts in a background child process and is opened in a panel; the
+token goes in the URL. You can download a finished chapter while the rest of the book renders.
+
+To keep work across sessions, run the optional Drive cell. It copies `out/` and the work folder (the Takes and
+journal a render resumes from) to `MyDrive/audiobooks`. The ~3 GB Engine environment is reinstalled instead —
+it is cheap to fetch and slow to keep on Drive. The restore cell copies the work folder back.
+
+The studio listens on `0.0.0.0` with Folivox's Host check disabled, because that is the only way the port proxy
+reaches it. Access still needs the token; treat the URL as a secret and do not leave a session unattended.
+
+## Kaggle
+
+There is no port proxy and no documented tunnel, so the notebook starts no studio. The render cell runs in the
+foreground; a stopped session resumes by restoring the work folder from a previous Output.
+
+Kaggle limits that matter:
+
+| Limit | Value |
+|---|---|
+| Session | 12 h (9 h TPU); 20 min idle ends an interactive session |
+| Saved disk | 20 GB in `/kaggle/working`, saved with the version |
+| Scratch outside `/kaggle/working` | not saved |
+| Internet | on in a new interactive notebook; the pushed kernel sets `enable_internet: true` |
+| Google Drive | not available |
+
+To resume across sessions, attach a previous version's Output as input (it mounts read-only under
+`/kaggle/input/<slug>`), then run the restore cell. It copies the Takes onto the writable disk; the render then
+skips what it already has. Change `PREVIOUS` in that cell if you attached the Output under another name.
+
+The published version is **code only** (`--no-run`). Viewers open it and run their own copy on their own
+quota. Executing a public version would publish the session's logs and Output; the workflow does not do that
+unless you dispatch it with `run: true`.
+
+## Publishing the Kaggle kernel
+
+`kernel-metadata.json` at the repository root names the kernel, points `code_file` at the notebook, and sets
+the T4 shape and internet. `.github/workflows/kaggle.yml` pushes it:
+
+- triggers on `workflow_dispatch` and on a published release;
+- skips cleanly when the repository has no Kaggle credentials, so a fork is not red;
+- pushes with `--no-run` unless the dispatch input `run` is true.
+
+Add `KAGGLE_USERNAME` (`femiaboderin`) and `KAGGLE_KEY` — or `KAGGLE_API_TOKEN` — as repository secrets. The
+first successful push creates the notebook; until then the link above 404s.
+
+Pushing re-runs nothing, so a change to the notebook reaches Kaggle only when the workflow is dispatched again.
+The Kaggle copy does not flow back to git.
+
+## Importing by hand
+
+If you would rather not wait for the workflow: Kaggle → **File → Import Notebook → Link** → paste
+`https://github.com/olu4wealth/audiobook-ming/blob/main/notebooks/quickstart.ipynb`. That creates a copy you
+own, as the workflow does; it just has no update path.
+
+Colab's `/github/` URL is the equivalent, with no copy step to think about.
+
+## What the tests cover
+
+`tests/test_notebook.py` and `tests/test_hosted.py` pin the contract statically: the revision the notebook
+installs, the absence of the tunnel and of a Kaggle studio, the restore and Drive cells, the kernel metadata,
+and the workflow's skip-and-`--no-run` behaviour. They cannot execute a Colab or Kaggle session — one real
+render on a T4 is still the proof.

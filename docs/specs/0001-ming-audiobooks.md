@@ -19,8 +19,10 @@ Narrator plus fifteen Speakers, chapter assembly and a chaptered M4B. What it do
 want to read with — Ming-3.0-tts, which is what I rate for English and for mixed-language books.
 
 I cannot simply drop Ming into Folivox: Folivox pins `transformers==4.51.3` and Ming pins `4.46.3` and ships
-its own model code, and Folivox is not mine to change. My earlier attempt (a Kaggle notebook) traded the
-problem for worse ones: no resume, no cast, one long file, everything re-run for one changed setting.
+its own model code, and Folivox is not mine to change. My earlier attempt (a Kaggle notebook that drove the
+model directly) traded the problem for worse ones: no resume, no cast, one long file, everything re-run for one
+changed setting. The notebook now in `notebooks/quickstart.ipynb` is different: it installs this package and
+launches the same resumable render on a free GPU.
 
 ## Solution
 
@@ -81,8 +83,9 @@ ming = "folivox_ming:register"
 ```
 
 `register()` calls `ENGINES.register("ming", "folivox_ming.engine:MingEngine", …)` with a `needs` hint
-naming the install command. Folivox core is never patched; only `TTSEngine`, `ENGINES`, `Voice` and `memory`
-are used.
+naming the install command. Folivox core is never patched. ADR 0001's surface table is the authoritative list
+of what this package imports; it grew past the original four surfaces as Assembly, the render command and the
+remote studio landed, and `tests/test_folivox_surface.py` keeps the table and the imports in step.
 
 **Engine.** `MingEngine` subclasses Folivox's `TTSEngine` as a single-stage engine (`synthesize_audio`), with
 `languages = ("zh", "en", "ja", "ko", "de", "es", "fr")`, `local = True`. It constructs lazily: the model is
@@ -154,6 +157,9 @@ must be positive; outside roughly 0.85–1.15 the operator gets a warning that t
 **CLI surface.** One addition: a command that runs Folivox's render and then Assembly, taking the book, the
 work folder (default: Folivox's), the speed and the output path. Everything else stays Folivox's flags.
 
+A second entry point, `python -m folivox_ming.serve`, serves the same studio on a chosen interface behind
+Folivox's token, so a hosted notebook or tunnel can reach it (`serve` extra). `folivox ui` itself is untouched.
+
 ## Testing Decisions
 
 Good tests assert external behaviour at one seam: a request in, observable output out. They do not reach into
@@ -184,8 +190,10 @@ documented, not automated.
 
 ## Out of Scope
 
-- The Kaggle notebook runner: the engine plus Folivox's resumable journal replace it. Running on a rented GPU
-  by other means (Docker, a VM) is deployment, not this spec.
+- Standalone notebook harnesses that drive the model directly: the engine plus Folivox's resumable journal
+  replace them. `notebooks/quickstart.ipynb` is only a hosted launcher for the real install and render (plus
+  the studio via `folivox_ming.serve`). Running on a rented GPU by other means (Docker, a VM) is deployment,
+  not this spec.
 - Per-character derived or pitch-shifted voices (the notebook's fake-voice trick); the Cast uses real
   reference clips only.
 - Expression tags: Folivox writes them for Fish engines only; Ming reads plain text.

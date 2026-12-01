@@ -81,3 +81,18 @@ A multiplier on playback pace, applied to the audio at Assembly (`atempo`), neve
 of their key. Its chapter files live in their own speed folder, `<book>.chapters/speed-<n>/`, so a second
 speed never overwrites the first. See [ADR 0002](docs/adr/0002-speed-applied-at-assembly.md).
 _Avoid_: tempo, rate, tts speed, --speed
+
+**Launcher** *(ours)*:
+The notebook that installs this package into a Hosted session and starts either the studio or the render. A way
+in, not a second pipeline.
+_Avoid_: runner, harness, wrapper
+
+**Hosted session** *(ours)*:
+A run of the Launcher on Colab or Kaggle. Its GPU and disk belong to that session; ending it discards anything
+not saved to Drive or to the session's Output.
+_Avoid_: runtime, instance, VM
+
+**Kaggle Kernel** *(ours)*:
+The published copy of the Launcher on Kaggle — one version owned by an account, which another account copies
+to run on its own Hosted session. Not the Python kernel that executes the Launcher's cells.
+_Avoid_: job, build, image

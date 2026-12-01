@@ -70,6 +70,15 @@ def test_the_install_pins_and_extras_survive():
     assert "folivox[ui]" in text, "the studio's extra is not installed"
 
 
+def test_it_installs_the_revision_it_declares():
+    """Opening the notebook from a branch should install *that* branch, not whatever `main` means today."""
+    sources = "\n".join(_code_cells())
+
+    assert 'REPO_REF = "main"' in sources, "the notebook no longer declares the revision it installs"
+    assert "@{REPO_REF}" in sources, "the install must be built from REPO_REF"
+    assert "github.com/olu4wealth/audiobook-ming" in sources, "the repository URL changed or vanished"
+
+
 def test_it_builds_its_own_python_311():
     """Colab's kernel is 3.13; Folivox declares <3.13. Everything Folivox must run through a 3.11 venv."""
     text = NB.read_text(encoding="utf-8")
@@ -88,28 +97,74 @@ def test_pip_is_seeded_into_the_uv_venv():
         "the notebook no longer seeds pip into the uv venv; `python -m pip` will fail with No module named pip")
 
 
-@pytest.mark.parametrize("index", range(20))
-def test_no_cell_imports_folivox_into_the_kernel(index):
+def test_kaggle_never_starts_a_studio_nobody_can_reach():
+    """Kaggle has no port proxy or documented tunnel; a server there just burns the session."""
+    serving = [src for src in _code_cells() if "folivox_ming.serve" in src]
+
+    assert serving, "the Colab path should still start the studio"
+    for cell in serving:
+        tree = ast.parse(_as_python(cell))
+        starts = [
+            node for stmt in tree.body for node in ast.walk(stmt)
+            if isinstance(node, ast.Call) and getattr(node.func, "attr", "") == "Popen"
+        ]
+        guarded = [
+            node for stmt in tree.body
+            if isinstance(stmt, ast.If) and isinstance(stmt.test, ast.Name) and stmt.test.id == "IS_COLAB"
+            for node in ast.walk(stmt)
+            if isinstance(node, ast.Call) and getattr(node.func, "attr", "") == "Popen"
+        ]
+        assert starts, "no studio process start found"
+        assert len(guarded) == len(starts), "the studio may only be started under `if IS_COLAB`"
+
+
+def test_there_is_no_tunnel_cell():
+    """The cloudflared tunnel was Kaggle-only, third-party and undocumented; it also fights the 20-minute idle cap."""
+    text = NB.read_text(encoding="utf-8").lower()
+
+    assert "cloudflared" not in text, "the tunnel cell was removed; Kaggle renders to its Output instead"
+
+
+def test_a_previous_session_can_be_resumed():
+    """A 12 h cap can be shorter than a book; the Takes on disk are what a new session resumes from."""
+    sources = "\n".join(_code_cells())
+
+    assert 'PREVIOUS_OUTPUT = Path("/kaggle/input/folivox-ming-quickstart")' in sources, (
+        "the Kaggle restore cell must name where a previous version's Output is attached")
+    assert "copytree" in sources, "the restore must copy Takes onto the writable disk"
+    assert '--work-dir "{WORK}"' in sources, "the render must use the same work folder persistence restores"
+
+
+def test_colab_persists_out_and_work_but_not_the_engine_environment():
+    sources = "\n".join(_code_cells())
+    drive_cell = next(src for src in _code_cells() if "drive.mount" in src)
+
+    assert 'Path("/content/drive/MyDrive/audiobooks")' in sources, "the Drive copy is missing"
+    assert '(("out", OUT), ("work", WORK))' in drive_cell, (
+        "only out/ and the work folder go to Drive; the 3 GB Engine environment stays ephemeral")
+    assert "VENV" not in drive_cell and "engines" not in drive_cell, (
+        "the Engine environment must not be copied to Drive")
+
+
+def test_no_cell_imports_folivox_into_the_kernel():
     """The exact failure that broke cell 2 on Colab: a Folivox import that the kernel's Python cannot satisfy.
 
     Every Folivox use must go through the venv interpreter as a subprocess. A cell may *mention* folivox in a
     command string, but it must not import it.
     """
-    cells = _code_cells()
-    if index >= len(cells):
-        pytest.skip("past the last cell")
-    tree = ast.parse(_as_python(cells[index]))
-
     offenders = []
-    for node in ast.walk(tree):
-        names: list[str] = []
-        if isinstance(node, ast.Import):
-            names = [a.name for a in node.names]
-        elif isinstance(node, ast.ImportFrom) and node.module:
-            names = [node.module]
-        if any(n == "folivox" or n.startswith("folivox.") for n in names):
-            offenders.append(names)
+    for index, src in enumerate(_code_cells()):
+        tree = ast.parse(_as_python(src))
+        for node in ast.walk(tree):
+            names: list[str] = []
+            if isinstance(node, ast.Import):
+                names = [a.name for a in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                names = [node.module]
+            found = [n for n in names if n == "folivox" or n.startswith("folivox.")]
+            if found:
+                offenders.append(f"cell {index}: {found}")
 
     assert not offenders, (
-        f"cell {index} imports {offenders} into the kernel. Colab's kernel is 3.13 and Folivox needs <3.13, so "
-        f"use the venv: subprocess [str(PY), '-m', 'folivox_ming...'].")
+        "cells import Folivox into the kernel. Colab's kernel is 3.13 and Folivox needs <3.13, so use the venv: "
+        "subprocess [str(PY), '-m', 'folivox_ming...']. Offenders: " + "; ".join(offenders))

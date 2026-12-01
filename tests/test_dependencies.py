@@ -34,6 +34,13 @@ ALLOWED = {
 }
 STDLIB = set(__import__("sys").stdlib_module_names)
 
+# Modules that ship behind an optional extra. Their imports must be satisfied by the extra the module ships in,
+# not by any other extra that happens to declare the same distribution.
+MODULE_EXTRAS = {
+    "install.py": "install",
+    "serve.py": "serve",
+}
+
 
 def _imported_names(path: Path) -> set[str]:
     """Every top-level module named by an import anywhere in one source file."""
@@ -47,16 +54,16 @@ def _imported_names(path: Path) -> set[str]:
     return names
 
 
-def _declared() -> set[str]:
-    """Every distribution this package can install: hard dependencies plus any optional extra.
+def _declared(extra: str | None = None) -> set[str]:
+    """Every distribution the install carrying ``extra`` provides: hard dependencies plus that one extra.
 
-    Extras count because a module may legitimately live behind one — `serve.py` imports uvicorn, which is in the
-    `serve` extra rather than a hard dependency, so a plain install stays lean.
+    Scoped rather than unioning every extra, so a module cannot pass by importing what only an unrelated extra
+    pulls in — `serve.py` must be satisfied by `serve`, not by `install`'s huggingface_hub.
     """
     project = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))["project"]
     specs = list(project.get("dependencies", []))
-    for extra in project.get("optional-dependencies", {}).values():
-        specs.extend(extra)
+    if extra is not None:
+        specs.extend(project.get("optional-dependencies", {}).get(extra, []))
 
     deps = set()
     for spec in specs:
@@ -76,7 +83,7 @@ def test_every_third_party_import_is_a_declared_dependency(source: Path):
         name for name in _imported_names(source)
         if name not in STDLIB and name not in ALLOWED and not name.startswith(".")
     }
-    declared = _declared()
+    declared = _declared(MODULE_EXTRAS.get(source.name))
     aliases = _distribution_names()
 
     missing = {
