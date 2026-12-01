@@ -145,13 +145,13 @@ def test_colab_persists_out_and_work_but_not_the_engine_environment():
     assert "venv" not in drive_cell.lower(), "the Engine environment must not be copied to Drive"
 
 
-def test_colab_opens_a_first_party_window_not_an_iframe():
-    """Colab's iframe is cross-site to colab.google: SameSite=Strict drops the cookie and /api/ is refused."""
+def test_colab_uses_the_supported_iframe_and_the_proxy_adapter():
+    """The window helper is deprecated (its URL 404s); the iframe is cross-site, so the adapter must be on."""
     sources = "\n".join(_code_cells())
 
-    assert "serve_kernel_port_as_window" in sources, "the studio must open as a top-level tab"
-    assert "serve_kernel_port_as_iframe" not in sources, (
-        "an iframe is a cross-site context; Folivox's cookie and CSRF guard cannot work there")
+    assert "serve_kernel_port_as_window" not in sources, "the deprecated window helper 404s"
+    assert "serve_kernel_port_as_iframe" in sources, "the studio must open in the supported iframe"
+    assert '"--notebook-proxy"' in sources, "the iframe is cross-site; the cookie/header adapter must be on"
 
 
 def test_no_cell_imports_folivox_into_the_kernel():

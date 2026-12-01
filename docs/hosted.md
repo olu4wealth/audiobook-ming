@@ -13,12 +13,13 @@ Both give a free T4. Neither tracks the repository after it opens: the copy you 
 
 ## Colab
 
-Run the cells top to bottom. The studio starts in a background child process and opens in a new tab; the
+Run the cells top to bottom. The studio starts in a background child process and opens in a panel; the
 token goes in the URL. You can download a finished chapter while the rest of the book renders.
 
-It must be a tab, not an embedded panel: Colab's iframe is cross-site to `colab.google`, so Folivox's
-`SameSite=Strict` session cookie is dropped and its CSRF guard answers `/api/` with "Cross-site request
-refused".
+The panel is cross-site to `colab.google`, so the studio runs with `--notebook-proxy`: that drops the
+`Origin`/`Sec-Fetch-Site` headers Colab's iframe adds and makes Folivox's session cookie cross-site capable
+(`SameSite=None; Secure`). The token still guards every API call. The adapter is off by default because it
+weakens Folivox's CSRF protection; it is for a trusted notebook proxy only.
 
 To keep work across sessions, run the optional Drive cell. It copies `out/` and the work folder (the Takes and
 journal a CLI render resumes from) to `MyDrive/audiobooks`. A render started from the studio keeps its Takes

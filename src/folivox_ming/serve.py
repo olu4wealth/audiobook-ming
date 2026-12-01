@@ -7,15 +7,67 @@ the DNS-rebinding guard down, served on whatever interface you ask for.
 
 The token guard is separate from the Host guard and stays on.
 
+A notebook iframe is a cross-site context. With ``--notebook-proxy`` this module also adapts to it: the
+browser drops Folivox's ``SameSite=Strict`` cookie and Folivox's CSRF guard refuses ``/api/``, so the
+adapter drops the ``Origin``/``Sec-Fetch-Site`` headers and relaxes the cookie. The token check still
+guards every API call. Off by default: it weakens CSRF protection, so only use it behind a trusted
+notebook proxy.
+
 Run it as a subprocess from a notebook so the kernel stays free:
 
-    python -m folivox_ming.serve --host 0.0.0.0 --port 8765
+    python -m folivox_ming.serve --host 0.0.0.0 --port 8765 [--notebook-proxy]
 """
 
 from __future__ import annotations
 
 import argparse
+import re
 import sys
+
+_CROSS_SITE_HEADERS = frozenset({b"origin", b"sec-fetch-site"})
+
+
+class NotebookProxy:
+    """Adapt Folivox's studio to a notebook's cross-site iframe (Colab).
+
+    The iframe is cross-site to the notebook, so the browser withholds Folivox's ``SameSite=Strict``
+    session cookie and Folivox's CSRF guard answers ``/api/`` with "Cross-site request refused". Dropping
+    those two headers and relaxing the cookie leaves the token as the gate, which is the intent of a
+    hosted studio.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        scope = dict(scope, headers=[
+            (name, value) for name, value in scope["headers"]
+            if name.lower() not in _CROSS_SITE_HEADERS
+        ])
+
+        async def send_relaxed(message):
+            if message["type"] == "http.response.start":
+                message = dict(message)
+                message["headers"] = [
+                    (name, _cross_site_cookie(value)) if name.lower() == b"set-cookie" else (name, value)
+                    for name, value in message["headers"]
+                ]
+            await send(message)
+
+        await self.app(scope, receive, send_relaxed)
+
+
+def _cross_site_cookie(value: bytes) -> bytes:
+    if not re.search(rb"(?i)samesite=strict", value):
+        return value
+    value = re.sub(rb"(?i)samesite=strict", b"SameSite=None", value)
+    if not re.search(rb"(?i)(?:^|;\s*)secure\b", value):
+        value += b"; Secure"
+    return value
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -25,6 +77,9 @@ def build_parser() -> argparse.ArgumentParser:
                     "Access still requires the token this prints.")
     parser.add_argument("--host", default="0.0.0.0", help="interface to bind (default 0.0.0.0)")
     parser.add_argument("--port", type=int, default=8765, help="port to listen on (default 8765)")
+    parser.add_argument("--notebook-proxy", action="store_true",
+                        help="adapt to a notebook iframe: drop Origin/Sec-Fetch-Site and relax the "
+                             "session cookie; the token is still required")
     return parser
 
 
@@ -42,6 +97,8 @@ def main(argv: list[str] | None = None) -> int:
     token = ui_token()
     # port=None is Folivox's own switch: it turns off the Host-header check. The token check remains.
     app = create_app(token=token, port=None)
+    if args.notebook_proxy:
+        app = NotebookProxy(app)
 
     print(f"Folivox studio on http://{args.host}:{args.port}/?token={token}", flush=True)
     print(f"token: {token}", flush=True)
