@@ -17,8 +17,10 @@ Run the cells top to bottom. The studio starts in a background child process and
 token goes in the URL. You can download a finished chapter while the rest of the book renders.
 
 To keep work across sessions, run the optional Drive cell. It copies `out/` and the work folder (the Takes and
-journal a render resumes from) to `MyDrive/audiobooks`. The ~3 GB Engine environment is reinstalled instead —
-it is cheap to fetch and slow to keep on Drive. The restore cell copies the work folder back.
+journal a CLI render resumes from) to `MyDrive/audiobooks`. A render started from the studio keeps its Takes
+beside the output folder you choose there, so choose `out/` and they fall under the same copy. The ~3 GB Engine
+environment is reinstalled instead — it is cheap to fetch and slow to keep on Drive. The restore cell copies
+the work folder back.
 
 The studio listens on `0.0.0.0` with Folivox's Host check disabled, because that is the only way the port proxy
 reaches it. Access still needs the token; treat the URL as a secret and do not leave a session unattended.
@@ -40,7 +42,7 @@ Kaggle limits that matter:
 
 To resume across sessions, attach a previous version's Output as input (it mounts read-only under
 `/kaggle/input/<slug>`), then run the restore cell. It copies the Takes onto the writable disk; the render then
-skips what it already has. Change `PREVIOUS` in that cell if you attached the Output under another name.
+skips what it already has. Change `PREVIOUS_OUTPUT` in that cell if you attached the Output under another name.
 
 The published version is **code only** (`--no-run`). Viewers open it and run their own copy on their own
 quota. Executing a public version would publish the session's logs and Output; the workflow does not do that

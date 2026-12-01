@@ -33,8 +33,10 @@ def test_the_workflow_pushes_without_executing_by_default():
     text = WORKFLOW.read_text(encoding="utf-8")
 
     assert "workflow_dispatch" in text, "the owner triggers the publish by hand"
-    assert "--no-run" in text, "the public version must be code only"
-    assert "secrets.KAGGLE" in text, "the push needs Kaggle credentials from repository secrets"
+    assert "release:" in text and "published" in text, "a release should publish too"
+    assert "kaggle kernels push -p . --no-run" in text, "the default push must be code only"
+    assert 'if [ "$RUN" = "true" ]' in text, "a dispatch can opt into an executed run"
+    assert "secrets.KAGGLE_API_TOKEN" in text, "the push needs the Kaggle token from repository secrets"
 
 
 def test_the_workflow_skips_cleanly_without_credentials():

@@ -190,10 +190,9 @@ documented, not automated.
 
 ## Out of Scope
 
-- Standalone notebook harnesses that drive the model directly: the engine plus Folivox's resumable journal
-  replace them. `notebooks/quickstart.ipynb` is only a hosted launcher for the real install and render (plus
-  the studio via `folivox_ming.serve`). Running on a rented GPU by other means (Docker, a VM) is deployment,
-  not this spec.
+- Standalone notebooks that drive the model directly: the engine plus Folivox's resumable journal replace them.
+  `notebooks/quickstart.ipynb` is only a Launcher for the real install and render (plus the studio via
+  `folivox_ming.serve`). Running on a rented GPU by other means (Docker, a VM) is deployment, not this spec.
 - Per-character derived or pitch-shifted voices (the notebook's fake-voice trick); the Cast uses real
   reference clips only.
 - Expression tags: Folivox writes them for Fish engines only; Ming reads plain text.

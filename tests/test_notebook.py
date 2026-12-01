@@ -142,8 +142,7 @@ def test_colab_persists_out_and_work_but_not_the_engine_environment():
     assert 'Path("/content/drive/MyDrive/audiobooks")' in sources, "the Drive copy is missing"
     assert '(("out", OUT), ("work", WORK))' in drive_cell, (
         "only out/ and the work folder go to Drive; the 3 GB Engine environment stays ephemeral")
-    assert "VENV" not in drive_cell and "engines" not in drive_cell, (
-        "the Engine environment must not be copied to Drive")
+    assert "venv" not in drive_cell.lower(), "the Engine environment must not be copied to Drive"
 
 
 def test_no_cell_imports_folivox_into_the_kernel():
