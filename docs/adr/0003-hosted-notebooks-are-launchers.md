@@ -45,7 +45,8 @@ publish and launch it, and a decision about the studio on a host where no port i
   only on Kaggle is not in git.
 - Cross-session resume is manual: copy the work folder to Drive, or attach a previous Output as input and let
   the restore cell copy it to the writable disk. There is no orchestration.
-- Colab's port proxy is undocumented and has broken in production before. If it fails, the Colab studio panel
-  fails with it; the render path is unaffected.
+- Colab's port proxy is undocumented and has broken in production before, and it only works for the studio in
+  a top-level tab. An embedded iframe is cross-site to `colab.google`, which drops Folivox's `SameSite=Strict`
+  cookie and trips its CSRF guard. If the proxy fails, the studio fails with it; the render path is unaffected.
 - The Kaggle kernel is a published artefact of the repository and must be re-pushed when the notebook changes.
   `tests/test_hosted.py` keeps the metadata and workflow honest.
