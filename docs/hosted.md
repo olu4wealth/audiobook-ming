@@ -6,7 +6,7 @@ different on a hosted GPU; only where the files live and how you reach them.
 
 - **Colab** — [open the notebook](https://colab.research.google.com/github/olu4wealth/audiobook-ming/blob/main/notebooks/quickstart.ipynb).
   No clone. It opens a copy; save to GitHub explicitly if you change it.
-- **Kaggle** — [the published Kaggle Kernel](https://www.kaggle.com/code/femiaboderin/folivox-ming-quickstart).
+- **Kaggle** — [the published Kaggle Kernel](https://www.kaggle.com/code/femiaboderin/folivox-ming-quickstart-t4).
   `Copy & Edit` gives you your own version; it runs on your account and your quota.
 
 Both give a free T4. Neither tracks the repository after it opens: the copy you run is yours.

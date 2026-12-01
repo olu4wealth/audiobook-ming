@@ -129,7 +129,7 @@ def test_a_previous_session_can_be_resumed():
     """A 12 h cap can be shorter than a book; the Takes on disk are what a new session resumes from."""
     sources = "\n".join(_code_cells())
 
-    assert 'PREVIOUS_OUTPUT = Path("/kaggle/input/folivox-ming-quickstart")' in sources, (
+    assert 'PREVIOUS_OUTPUT = Path("/kaggle/input/folivox-ming-quickstart-t4")' in sources, (
         "the Kaggle restore cell must name where a previous version's Output is attached")
     assert "copytree" in sources, "the restore must copy Takes onto the writable disk"
     assert '--work-dir "{WORK}"' in sources, "the render must use the same work folder persistence restores"

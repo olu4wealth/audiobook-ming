@@ -21,7 +21,7 @@ WORKFLOW = ROOT / ".github" / "workflows" / "kaggle.yml"
 def test_the_kaggle_kernel_is_public_and_code_only():
     meta = json.loads(METADATA.read_text(encoding="utf-8"))
 
-    assert meta["id"] == "femiaboderin/folivox-ming-quickstart"
+    assert meta["id"] == "femiaboderin/folivox-ming-quickstart-t4"
     assert meta["is_private"] is False, "a private kernel cannot be launched from the repository"
     assert meta["enable_internet"] is True, "the notebook installs from git and Hugging Face"
     assert meta["machine_shape"] == "NvidiaTeslaT4", "the free GPU the notebook is written for"

@@ -3,7 +3,7 @@
 Ming-3.0-tts as a speech engine for [Folivox](https://github.com/vatavale/folivox) audiobooks.
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/olu4wealth/audiobook-ming/blob/main/notebooks/quickstart.ipynb)
-[![Open in Kaggle](https://kaggle.com/static/images/open-in-kaggle.svg)](https://www.kaggle.com/code/femiaboderin/folivox-ming-quickstart)
+[![Open in Kaggle](https://kaggle.com/static/images/open-in-kaggle.svg)](https://www.kaggle.com/code/femiaboderin/folivox-ming-quickstart-t4)
 
 A plugin, not a fork. Folivox handles parsing, chunking, the resumable journal and M4B assembly; this repo adds
 the `ming` engine through its provider registry ([ADR 0001](docs/adr/0001-ming-as-out-of-tree-provider.md)).
