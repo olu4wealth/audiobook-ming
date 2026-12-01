@@ -21,6 +21,10 @@ The panel is cross-site to `colab.google`, so the studio runs with `--notebook-p
 (`SameSite=None; Secure`). The token still guards every API call. The adapter is off by default because it
 weakens Folivox's CSRF protection; it is for a trusted notebook proxy only.
 
+Folivox's studio lists engines from a hard-coded table, so Ming is not in step 3. The studio starts with
+`FOLIVOX_TTS=ming`; its render prefers that for local engines, so the dropdown still reads CosyVoice 3 —
+leave it. Choosing a cloud engine there overrides it, because that request carries its own `tts`.
+
 To keep work across sessions, run the optional Drive cell. It copies `out/` and the work folder (the Takes and
 journal a CLI render resumes from) to `MyDrive/audiobooks`. A render started from the studio keeps its Takes
 beside the output folder you choose there, so choose `out/` and they fall under the same copy. The ~3 GB Engine

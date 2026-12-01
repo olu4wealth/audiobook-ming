@@ -154,6 +154,14 @@ def test_colab_uses_the_supported_iframe_and_the_proxy_adapter():
     assert '"--notebook-proxy"' in sources, "the iframe is cross-site; the cookie/header adapter must be on"
 
 
+def test_the_studio_is_told_to_use_ming():
+    """Folivox's studio lists engines from a hard-coded table, so FOLIVOX_TTS is what actually selects Ming."""
+    cell = next(src for src in _code_cells() if "folivox_ming.serve" in src)
+
+    assert 'FOLIVOX_TTS="ming"' in cell, (
+        "the studio renders with Folivox's configured engine; without this it is not Ming")
+
+
 def test_no_cell_imports_folivox_into_the_kernel():
     """The exact failure that broke cell 2 on Colab: a Folivox import that the kernel's Python cannot satisfy.
 
