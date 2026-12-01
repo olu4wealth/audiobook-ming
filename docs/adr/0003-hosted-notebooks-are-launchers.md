@@ -52,6 +52,7 @@ publish and launch it, and a decision about the studio on a host where no port i
   studio fails with it; the render path is unaffected.
 - The Kaggle kernel is a published artefact of the repository and must be re-pushed when the notebook changes.
   `tests/test_hosted.py` keeps the metadata and workflow honest.
-- Folivox's studio never lists a third-party engine: its `/api/tts/engines` is a hard-coded table. The studio is
-  started with `FOLIVOX_TTS=ming`, which Folivox's render prefers for local engines; the dropdown still reads
-  CosyVoice 3. Picking a cloud engine in the dropdown overrides it, because that request carries its own `tts`.
+- Folivox's studio never lists a third-party engine: its `/api/tts/engines` is a hard-coded table.
+  `folivox_ming.serve` sets `FOLIVOX_TTS=ming` by default, which Folivox's render prefers for local engines; the
+  dropdown still reads CosyVoice 3. Picking a cloud engine in the dropdown overrides it, because that request
+  carries its own `tts`.

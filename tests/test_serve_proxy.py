@@ -8,7 +8,9 @@ opt-in bridge; the token check stays on.
 from __future__ import annotations
 
 import asyncio
+import os
 
+from folivox_ming import serve
 from folivox_ming.serve import NotebookProxy
 
 
@@ -82,6 +84,19 @@ def test_it_leaves_a_cookie_without_samesite_alone():
     sent = _call(NotebookProxy(inner), [])
 
     assert dict(sent[0]["headers"])[b"set-cookie"] == b"unrelated=1; Path=/"
+
+
+def test_the_server_defaults_the_local_engine_to_ming(monkeypatch):
+    """The studio sends no provider for local engines, so this default is what makes it render with Ming."""
+    monkeypatch.delenv("FOLIVOX_TTS", raising=False)
+    serve.select_ming_by_default()
+    assert os.environ["FOLIVOX_TTS"] == "ming"
+
+
+def test_it_keeps_an_explicitly_chosen_engine(monkeypatch):
+    monkeypatch.setenv("FOLIVOX_TTS", "cosyvoice3")
+    serve.select_ming_by_default()
+    assert os.environ["FOLIVOX_TTS"] == "cosyvoice3"
 
 
 def test_a_non_http_scope_passes_through():

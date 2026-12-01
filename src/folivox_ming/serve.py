@@ -21,10 +21,22 @@ Run it as a subprocess from a notebook so the kernel stays free:
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import sys
 
+ENGINE = "ming"
 _CROSS_SITE_HEADERS = frozenset({b"origin", b"sec-fetch-site"})
+
+
+def select_ming_by_default() -> None:
+    """Make the studio render with Ming.
+
+    Folivox's studio sends no provider for a local engine, so its render falls back to
+    ``config.provider("tts")`` — and that is what this environment variable feeds. An explicit engine on the
+    request (a cloud one picked in the studio) still wins inside Folivox.
+    """
+    os.environ.setdefault("FOLIVOX_TTS", ENGINE)
 
 
 class NotebookProxy:
@@ -96,6 +108,7 @@ def main(argv: list[str] | None = None) -> int:
 
     token = ui_token()
     # port=None is Folivox's own switch: it turns off the Host-header check. The token check remains.
+    select_ming_by_default()
     app = create_app(token=token, port=None)
     if args.notebook_proxy:
         app = NotebookProxy(app)
