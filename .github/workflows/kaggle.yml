@@ -35,7 +35,8 @@ jobs:
             echo "No Kaggle credentials in this repository; skipping."
             exit 0
           fi
-          python -m pip install --quiet kaggle
+          # kaggle 2.2.5 imports six but does not declare it; without this the CLI dies on import.
+          python -m pip install --quiet kaggle six
           if [ "$RUN" = "true" ]; then
             kaggle kernels push -p .
           else
