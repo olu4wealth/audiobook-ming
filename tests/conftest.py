@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -35,6 +36,15 @@ def _tone(seconds: float, sample_rate: int) -> np.ndarray:
     return (0.2 * np.sin(2 * np.pi * 220 * t)).astype(np.float32)
 
 
+def signature(chunks) -> str:
+    """The identity Folivox records as ``chapter_sig_<n>`` when it assembles a Chapter.
+
+    Written into the fixture journal on purpose: Assembly reads that key back rather than recomputing it, so a
+    fixture without it would make every cache test pass for the wrong reason (an unconditional rebuild).
+    """
+    return hashlib.sha1("|".join(f"{c.key}:{c.pause}" for c in chunks).encode()).hexdigest()
+
+
 def build_work_folder(root: Path, chapters: list[str], *, rendered: int | None = None,
                       tone_seconds: float = TONE_SECONDS) -> WorkFolder:
     """A journal whose chapters each hold one rendered Take, plus optional pre-built chapter FLACs.
@@ -60,6 +70,10 @@ def build_work_folder(root: Path, chapters: list[str], *, rendered: int | None =
                             synth_seconds=tone_seconds))
         chapter_path = chapters_dir / f"{ci + 1:03d}.flac"
         sf.write(str(chapter_path), _tone(tone_seconds + 0.5, SAMPLE_RATE), SAMPLE_RATE, subtype="PCM_16")
+        # What pipeline.assemble() records when it builds this Chapter.
+        chapter_chunks = journal.chunks(ci)
+        journal.set_meta(**{f"chapter_sig_{ci}": signature(chapter_chunks),
+                            f"chapter_dur_{ci}": tone_seconds + 0.5})
     journal.close()
     return WorkFolder(dir=work, chapters=chapters, sample_rate=SAMPLE_RATE)
 

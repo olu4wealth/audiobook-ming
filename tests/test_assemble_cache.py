@@ -6,6 +6,7 @@ import os
 
 import pytest
 from folivox.audio.assemble import BookMeta
+from folivox.journal import Journal
 
 from folivox_ming.assemble import assemble
 
@@ -95,3 +96,52 @@ def test_changing_speed_never_touches_the_takes(tmp_path, work_folder):
 
     assert _snapshot(work_folder.takes_dir) == takes_before
     assert os.path.exists(work_folder.takes_dir)
+
+
+def test_a_changed_plan_rebuilds_the_stretched_chapter(tmp_path, work_folder):
+    """Assembly keys its cache on the identity Folivox records for the Chapter's Takes.
+
+    Changing a Take's pause changes that identity, so the stretched file it no longer describes must be rebuilt
+    rather than silently reused.
+    """
+    out = tmp_path / "book.m4b"
+    assemble(work_folder.dir, out, speed=1.15, meta=META)
+    stretched = out.parent / (out.stem + ".chapters") / "speed-1.15" / "001.flac"
+    before = stretched.stat().st_mtime_ns
+
+    journal = Journal(work_folder.dir)
+    try:
+        old = journal.meta("chapter_sig_0")
+        journal.set_meta(chapter_sig_0=old + "-changed")
+    finally:
+        journal.close()
+    assemble(work_folder.dir, out, speed=1.15, meta=META)
+
+    assert stretched.stat().st_mtime_ns != before
+
+
+def test_a_chapter_folivox_never_assembled_is_stretched_and_not_recorded(
+        tmp_path, work_folder_factory):
+    """An interrupted render leaves Takes but no ``chapter_sig_<n>``: there is nothing to validate against.
+
+    The stretched file is still written (the Takes are complete), but no cache record is stored, so the next run
+    rebuilds it instead of trusting an unverifiable claim.
+    """
+    folder = work_folder_factory(["Opening", "The Long Road"])
+    journal = Journal(folder.dir)
+    try:
+        journal.set_meta(chapter_sig_0=None)
+    finally:
+        journal.close()
+    out = tmp_path / "book.m4b"
+
+    assemble(folder.dir, out, speed=1.15, meta=META)
+
+    stretched = out.parent / (out.stem + ".chapters") / "speed-1.15" / "001.flac"
+    assert stretched.is_file()
+    journal = Journal(folder.dir)
+    try:
+        assert journal.meta("ming_assembly_0") is None
+        assert journal.meta("ming_assembly_1") is not None
+    finally:
+        journal.close()

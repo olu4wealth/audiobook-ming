@@ -7,7 +7,6 @@ work rather than the hours a re-render would cost (see ADR 0002).
 
 from __future__ import annotations
 
-import hashlib
 import math
 import shutil
 from pathlib import Path
@@ -62,14 +61,17 @@ def stretch_chapters(work_dir: Path, out: Path, speed: float, events=None) -> li
                 _warn(events, f"Chapter “{title}” is not fully rendered — skipping")
                 continue
             dst = target / f"{chapter + 1:03d}.flac"
-            signature = _signature(chunks)
+            signature = chapter_signature(journal, chapter)
             duration = _cached(journal, chapter, signature, speed, dst)
             if duration is None:
                 src = chapter_source(journal, chapter, work_dir, scratch)
                 rate = _sample_rate(journal, [(src, 0.0)])
                 duration = stretch_file(src, dst, speed, rate)
-                journal.set_meta(**{_cache_key(chapter): {"sig": signature, "speed": speed,
-                                                          "size": dst.stat().st_size}})
+                if signature is not None:
+                    # No Folivox signature means nothing to validate a record against, so record nothing and
+                    # let the next run rebuild (seconds of atempo) rather than trust an unverifiable claim.
+                    journal.set_meta(**{_cache_key(chapter): {"sig": signature, "speed": speed,
+                                                              "size": dst.stat().st_size}})
             built.append(ChapterAudio(title, dst, duration))
     finally:
         journal.close()
@@ -122,8 +124,14 @@ def check_speed(speed: float, events=None) -> None:
                       f"the artefacts of stretching become audible")
 
 
-def _cached(journal: Journal, chapter: int, signature: str, speed: float, dst: Path) -> float | None:
-    """The duration of an unchanged chapter already stretched to this speed, or None to stretch it now."""
+def _cached(journal: Journal, chapter: int, signature: str | None, speed: float, dst: Path) -> float | None:
+    """The duration of an unchanged chapter already stretched to this speed, or None to stretch it now.
+
+    ``signature`` is Folivox's recorded identity. Without one there is nothing to compare, so the answer is a
+    miss: a rebuild costs seconds of ``atempo``, while trusting a stale file would ship the wrong audio.
+    """
+    if signature is None:
+        return None
     record = journal.meta(_cache_key(chapter))
     if not isinstance(record, dict) or record.get("sig") != signature or record.get("speed") != speed:
         return None
@@ -139,15 +147,16 @@ def _cache_key(chapter: int) -> str:
     return f"ming_assembly_{chapter}"
 
 
-def _signature(chunks) -> str:
-    """The chapter identity Folivox uses for its own cache: sha1 of ``key:pause`` for each Take, joined.
+def chapter_signature(journal: Journal, chapter: int) -> str | None:
+    """The identity Folivox recorded for this Chapter's Takes, or None if it never built the Chapter.
 
-    Copied from ``folivox/pipeline.py`` (the line that sets ``sig`` in ``pipeline.assemble``), because Folivox
-    computes it inline and exposes no helper. It only has to agree with itself across our own runs — but if
-    upstream ever changes the formula, our cache would silently stop matching instead of erroring, so
-    ``tests/test_signature_pin.py`` fails the suite when that source line moves.
+    Folivox writes ``chapter_sig_<n>`` from its own inline formula when it assembles a Chapter. Reading the key
+    back rather than recomputing the formula is what keeps this cache honest across a Folivox upgrade: the two
+    cannot disagree, because there is only one. A Chapter whose render was interrupted before assembly has no
+    key, and an unstretchable identity means our stretched file cannot be validated — rebuild it.
     """
-    return hashlib.sha1("|".join(f"{c.key}:{c.pause}" for c in chunks).encode()).hexdigest()
+    value = journal.meta(f"chapter_sig_{chapter}")
+    return value if isinstance(value, str) else None
 
 
 def _sample_rate(journal: Journal, parts: list[tuple[Path, float]]) -> int:

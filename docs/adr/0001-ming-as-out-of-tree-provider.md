@@ -60,6 +60,12 @@ Folivox's key/value table — it does not shadow or reinterpret any `chapter_sig
 writes. The alternative (a sidecar file beside the journal) was rejected: it would split one chapter's state
 across two stores and can go stale independently.
 
+**One undocumented read.** The chapter signature stored in that record is Folivox's own
+`chapter_sig_<chapter>`, read back from the journal rather than recomputed. Folivox computes that digest inline
+in `pipeline.assemble` and exposes no helper; copying the formula would make our cache key silently stop
+matching after an upstream change, so Assembly reads the recorded key instead. A Chapter that Folivox never
+assembled has no such key, and its stretched file is rebuilt rather than trusted.
+
 ## Consequences
 
 - `pip install git+https://github.com/<user>/audiobook-ming` next to Folivox is the whole integration; a
@@ -67,10 +73,12 @@ across two stores and can go stale independently.
 - Ming can pin whatever torch/`transformers` it wants, and can be swapped for `tiny` later without touching
   Folivox.
 - The provider owns what Folivox's catalogue would have given it: installing the weights (Hugging Face),
-  creating the environment, the `is_ready` check and the "install it first" error message.
+  creating the environment, the readiness check and the "install it first" error message. One interface answers
+  readiness for the engine, `--check` and `status`, over the paths the engine was given to load from.
 - A crash or an OOM kill inside Ming is a Worker death with a readable message, not a dead audiobook render.
 - **Cost of the wider surface:** this package tracks Folivox's internals, so an upstream rename in
-  `pipeline` / `journal` / `audio.assemble` is a breaking change for us. `tests/test_signature_pin.py` pins the
-  one formula we copy rather than call; the rest fail loudly at import.
+  `pipeline` / `journal` / `audio.assemble` is a breaking change for us. Nothing outside the named table is
+  copied: Assembly reads Folivox's recorded `chapter_sig_<n>` rather than reproducing the formula, so a change
+  there surfaces as a cache miss, not a silent re-encode. The rest fail loudly at import.
 - Cost: `folivox engines …` does not list Ming; the Ming install command carries that job
   (`python -m folivox_ming.install`).

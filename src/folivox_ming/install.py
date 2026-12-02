@@ -22,6 +22,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 ENGINE_ID = "ming-3.0-tts-0.5b"
@@ -83,28 +84,65 @@ WEIGHT_FILES = ("model.safetensors", "pytorch_model.bin", "model.safetensors.ind
 
 
 def weights_present() -> bool:
-    return (weights_dir() / "config.json").is_file() and any(
-        (weights_dir() / name).is_file() for name in WEIGHT_FILES)
+    return _weights_at(weights_dir())
+
+
+def _weights_at(weights: Path) -> bool:
+    return (weights / "config.json").is_file() and any(
+        (weights / name).is_file() for name in WEIGHT_FILES)
+
+
+@dataclass(frozen=True)
+class Readiness:
+    """Which parts of the Engine environment are in place, and where each was looked for.
+
+    ``missing`` names the parts needed to load the model; ``pinned`` says whether the ready marker was written
+    for the committed ``REF``. The two are separate questions: a complete install from an older commit loads
+    fine and still wants reinstalling, so the engine gates on ``ok`` while ``--check`` also requires ``pinned``.
+    """
+
+    model_dir: Path
+    code_dir: Path
+    python: Path
+    missing: tuple[str, ...] = ()
+    pinned: bool = False
+
+    @property
+    def ok(self) -> bool:
+        """Environment, inference code and checkpoint present: enough to load the model."""
+        return not self.missing
+
+
+def readiness(model_dir: Path | str | None = None, code_dir: Path | str | None = None) -> Readiness:
+    """The one answer to "is Ming installed?", for the engine, ``--check`` and ``status`` alike.
+
+    Paths are parameters because ``MingEngine`` accepts overrides; checking the defaults while the engine loads
+    from somewhere else is how a half-downloaded checkpoint slipped through the engine's own weaker gate.
+    """
+    weights = Path(model_dir).expanduser() if model_dir else weights_dir()
+    code = Path(code_dir).expanduser() if code_dir else repo_dir()
+    missing = tuple(name for name, present in (("environment", venv_python().is_file()),
+                                               ("inference code", (code / "ming_tts.py").is_file()),
+                                               ("checkpoint", _weights_at(weights))) if not present)
+    try:
+        pinned = json.loads((build_dir() / READY).read_text(encoding="utf-8")).get("ref") == REF
+    except (OSError, ValueError):
+        pinned = False
+    return Readiness(weights, code, venv_python(), missing, pinned)
 
 
 def is_ready() -> bool:
-    """Environment, code and checkpoint all in place (the marker is written only after all three)."""
-    try:
-        info = json.loads((build_dir() / READY).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return False
-    if info.get("ref") != REF or not venv_python().is_file():
-        return False
-    return (repo_dir() / "ming_tts.py").is_file() and weights_present()
+    return readiness().ok
 
 
 def status() -> str:
-    if is_ready():
-        return f"{TITLE} is installed ({weights_dir()})"
-    missing = [name for name, ok in (("environment", venv_python().is_file()),
-                                     ("inference code", (repo_dir() / "ming_tts.py").is_file()),
-                                     ("checkpoint", weights_present())) if not ok]
-    return f"{TITLE} is not installed (missing: {', '.join(missing) or 'the ready marker'})"
+    state = readiness()
+    if not state.ok:
+        return f"{TITLE} is not installed (missing: {', '.join(state.missing)})"
+    if not state.pinned:
+        return (f"{TITLE} is installed, but not at the pinned revision {REF[:12]} "
+                f"(run python -m folivox_ming.install to bring it up to date)")
+    return f"{TITLE} is installed ({state.model_dir})"
 
 
 def _run(cmd: list[str], what: str, log: Log) -> None:
@@ -186,9 +224,11 @@ def install(log: Log = print) -> None:
 def main(argv: list[str] | None = None) -> int:
     args = (argv if argv is not None else sys.argv[1:])
     if args and args[0] in ("--check", "status"):
+        state = readiness()
         print(status())
         print(f"Paths under {_root()}")
-        return 0 if is_ready() else 1
+        # A complete install from an older commit still loads; --check reports it as needing a reinstall.
+        return 0 if state.ok and state.pinned else 1
     try:
         install()
     except InstallError as e:

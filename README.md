@@ -28,7 +28,7 @@ folivox providers                  # `ming` should be listed
 ```
 
 The machine you install from doesn't need the GPU — only the render does. `python -m folivox_ming.install --check`
-says what's missing.
+says what's missing, or that a complete install is not at the pinned revision.
 
 Built against Folivox `943bd20` (`0.1.0.366`). Upstream moves fast, so if an argument misbehaves check
 `folivox --version` before filing a bug.

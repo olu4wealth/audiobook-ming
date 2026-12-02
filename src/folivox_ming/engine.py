@@ -165,14 +165,17 @@ class MingEngine(TTSEngine):
                  **_ignored: Any):
         self.model_dir = Path(model_dir).expanduser() if model_dir else install.weights_dir()
         self.repo_dir = Path(repo_dir).expanduser() if repo_dir else install.repo_dir()
-        python = install.venv_python()
-        if not python.is_file() or not (self.model_dir / "config.json").is_file():
-            raise FileNotFoundError(f"{install.TITLE} is not installed. Install it first (it downloads "
-                                    f"~3 GB and builds a private environment): python -m folivox_ming.install")
+        # The same gate --check uses, over the paths this engine was told to load from. Checking config.json
+        # alone here let a half-downloaded checkpoint reach the worker and fail 30 minutes into the load.
+        state = install.readiness(self.model_dir, self.repo_dir)
+        if not state.ok:
+            raise FileNotFoundError(
+                f"{install.TITLE} is not installed (missing: {', '.join(state.missing)}). Install it first "
+                f"(it downloads ~3 GB and builds a private environment): python -m folivox_ming.install")
         self.device = "cpu" if device == "cpu" else "cuda"
         # Folivox's warm-up message reads ``engine.build.title``; the shim keeps that message honest.
         self.build = SimpleNamespace(title=install.TITLE, id=install.ENGINE_ID, revision=install.REF)
-        self._python = python
+        self._python = state.python
         self._worker: _Worker | None = None
         self._refs: dict[str, Path] = {}
         self._tmp = tempfile.TemporaryDirectory(prefix="folivox-ming-engine-")

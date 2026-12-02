@@ -23,9 +23,12 @@ def engine(tmp_path, monkeypatch):
     weights = tmp_path / "weights"
     weights.mkdir()
     (weights / "config.json").write_text("{}", encoding="utf-8")
-    repo = tmp_path / "repo"
-    repo.mkdir()
+    (weights / "model.safetensors").write_bytes(b"")  # the engine now checks for real weights, not just config
+    # The stub environment *is* the inference code here: the worker puts repo_dir first on sys.path, so an empty
+    # ming_tts.py would shadow the stub rather than stand in for it.
+    repo = STUB_ENV
     monkeypatch.setenv("PYTHONPATH", str(STUB_ENV))
+    monkeypatch.setenv("FOLIVOX_MING_HOME", str(tmp_path / "engines"))
     monkeypatch.setattr(install, "venv_python", lambda: Path(sys.executable))
     eng = MingEngine(model_dir=str(weights), repo_dir=str(repo), device="cpu")
     yield eng
@@ -57,6 +60,31 @@ def test_start_learns_the_models_real_sample_rate(engine, voice):
 
     assert engine.sample_rate == 24000
     assert engine.load_seconds >= 0
+
+
+def test_a_half_downloaded_checkpoint_is_refused_before_the_worker_starts(tmp_path, monkeypatch):
+    """config.json alone is what an interrupted download leaves behind; it is not a checkpoint.
+
+    The engine used to test config.json only, so a half-install passed the gate and failed 30 minutes into the
+    worker's load with Ming's own error. It now asks the same readiness question --check does.
+    """
+    weights = tmp_path / "weights"
+    weights.mkdir()
+    (weights / "config.json").write_text("{}", encoding="utf-8")  # no model.safetensors
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "ming_tts.py").write_text("", encoding="utf-8")
+    monkeypatch.setattr(install, "venv_python", lambda: Path(sys.executable))
+
+    with pytest.raises(FileNotFoundError, match="checkpoint"):
+        MingEngine(model_dir=str(weights), repo_dir=str(repo), device="cpu")
+
+
+def test_a_complete_install_from_another_commit_still_loads(engine, voice):
+    """The pin is --check's question, not the engine's: a stale install loads, and says so on --check."""
+    engine.start(voice)
+
+    assert install.readiness(engine.model_dir, engine.repo_dir).pinned is False
 
 
 def test_synthesis_returns_mono_float32_at_the_render_rate(engine, voice):

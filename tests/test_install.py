@@ -55,12 +55,22 @@ def test_a_config_without_weights_is_not_a_checkpoint(capsys):
     assert "checkpoint" in capsys.readouterr().out
 
 
-def test_a_different_pinned_ref_is_not_ready(capsys):
+def test_a_complete_install_at_another_commit_loads_but_check_asks_for_a_reinstall(capsys):
+    """Two questions, two answers: the parts are present (it loads), the pin is stale (--check fails).
+
+    ``is_ready`` -- what the engine gates on -- is about loading. Reporting a reinstall is ``--check``'s job,
+    which also requires the ready marker to name the committed REF.
+    """
     _fabricate(ref="some-other-commit")
 
-    assert install.is_ready() is False
+    assert install.is_ready() is True
+    state = install.readiness()
+    assert state.ok is True
+    assert state.pinned is False
     assert install.main(["--check"]) == 1
-    assert "the ready marker" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "is installed" in out
+    assert "pinned revision" in out
 
 
 def test_the_ref_is_a_commit_not_a_branch():

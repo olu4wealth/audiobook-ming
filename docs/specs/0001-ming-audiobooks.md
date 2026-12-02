@@ -144,14 +144,16 @@ Assembly — see ADR 0002 — so the documented render passes no `--speed`.
   with Ming's `requirements.txt` plus `soundfile` (the worker's WAV reader);
 - checkpoint `inclusionAI/Ming-3.0-tts-0.5b` into `ming-3.0-tts-0.5b/weights`, the `ready.json` marker written
   last and validated on both `ref` and file presence;
-- `python -m folivox_ming.install --check` prints installed / missing parts and exits non-zero when incomplete.
+- `python -m folivox_ming.install --check` prints the missing parts and exits non-zero when any is absent; a
+  complete install from another commit prints that it is not at the pinned revision and also exits non-zero.
 
 **Assembly.** The module is `folivox_ming.assemble`, one function over Folivox's existing work
 folder: reads the journal's chapters and their fully rendered Takes, applies the reading speed with
 `ffmpeg -filter:a atempo`, writes speed-applied chapter FLACs into a separate speed-named folder (Folivox's own
 `chapters/` stays untouched), then writes the chaptered M4B with Folivox's existing `write_m4b`, reusing its
 `BookMeta` and cover from the journal. Chapter durations are measured after stretching, so markers follow the
-audio. Assembly caches per (chapter signature, speed) so a second run with the same speed is a no-op. Speed
+audio. Assembly caches per (chapter signature, speed) so a second run with the same speed is a no-op; the
+signature is Folivox's own `chapter_sig_<n>` journal key, read back rather than recomputed. Speed
 must be positive; outside roughly 0.85–1.15 the operator gets a warning that the artefacts become audible.
 
 **CLI surface.** One addition: a command that runs Folivox's render and then Assembly, taking the book, the
