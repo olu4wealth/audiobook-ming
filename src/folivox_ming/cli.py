@@ -1,7 +1,11 @@
 """One command: render a Book with the Ming engine, then assemble it at the chosen reading speed.
 
 Everything the render does is Folivox's own — plan, journal, Takes, resume — so this module only chooses the
-engine, resolves the Narrator voice, and hands the work folder to Assembly afterwards (ADR 0002).
+engine, resolves the Narrator voice, forwards the render settings Folivox already understands, and hands the
+work folder to Assembly afterwards (ADR 0002).
+
+The flags mirror ``folivox render`` rather than a subset of it. Every one of them is a real ``RenderOptions``
+field, so a terminal user is not sent to the studio for something the host can already do.
 """
 
 from __future__ import annotations
@@ -11,7 +15,7 @@ import sys
 from pathlib import Path
 
 from folivox.audio.assemble import BookMeta
-from folivox.pipeline import Events, RenderOptions, render
+from folivox.pipeline import QA_LEVELS, Events, RenderOptions, render
 from folivox.readers import read_book
 
 from .assemble import assemble
@@ -33,26 +37,80 @@ class ConsoleEvents(Events):
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="folivox_ming",
-        description="Render an audiobook with the Ming engine and write the chaptered M4B. "
-                    "Reading speed is applied at Assembly, so changing it never re-synthesises a Take.")
+        description="Render an audiobook with the Ming engine and write the chaptered M4B (or one MP3 per "
+                    "chapter). Reading speed is applied at Assembly, so changing it never re-synthesises a Take.")
     subcommands = parser.add_subparsers(dest="command", required=True)
     cmd = subcommands.add_parser("render", help="render a Book with Ming, then assemble it")
+    _input_flags(cmd)
+    _output_flags(cmd)
+    _voice_flags(cmd)
+    _quality_flags(cmd)
+    _meta_flags(cmd)
+    _text_flags(cmd)
+    return parser
+
+
+def _input_flags(cmd: argparse.ArgumentParser) -> None:
     cmd.add_argument("book", type=Path, help="the Book to read (EPUB, digitally created PDF, or TXT)")
-    cmd.add_argument("--out", type=Path, required=True, help="the chaptered M4B to write")
+    cmd.add_argument("--lang", default=None,
+                     help="the Book's language (ISO 639-1, e.g. ru en de fr); default: from the Book")
+    cmd.add_argument("--chapters", default=None,
+                     help="render only these Chapters, e.g. 1-3,5 (1-based); default: all")
+    cmd.add_argument("--depth", type=int, default=2,
+                     help="how deep to split the Book into Chapters (1 = top level only, default 2)")
+    cmd.add_argument("--preview", type=int, default=None,
+                     help="render only the first N characters of each selected Chapter (a quick listen)")
+
+
+def _output_flags(cmd: argparse.ArgumentParser) -> None:
+    cmd.add_argument("--out", type=Path, required=True,
+                     help="the chaptered M4B to write, or the folder to fill with --mp3")
+    cmd.add_argument("--mp3", action="store_true",
+                     help="write one MP3 per Chapter into --out instead of a single M4B")
     cmd.add_argument("--work-dir", type=Path, default=None,
                      help="Folivox work folder holding the journal and Takes (default: beside --out)")
     cmd.add_argument("--speed", type=float, default=1.0,
                      help="reading speed, applied at Assembly (default 1.0)")
+    cmd.add_argument("--bitrate", default="64k", help="M4B audio bitrate (default 64k)")
     cmd.add_argument("--device", default="auto", help="auto, cuda or cpu")
+    cmd.add_argument("--cover", default=None,
+                     help="a cover image to use instead of the Book's own, or 'none' for no cover")
+
+
+def _voice_flags(cmd: argparse.ArgumentParser) -> None:
     cmd.add_argument("--voice", default="russlib",
-                     help="Narrator voice: a catalog id, or your own WAV/FLAC recording")
+                     help="Narrator voice: a catalog id (`folivox voices`), or your own WAV/FLAC recording")
     cmd.add_argument("--voice-text", default=None,
                      help="what the voice recording says (needed when --voice is a file)")
     cmd.add_argument("--markup", type=Path, default=None,
                      help="speakers and expression tags (default: <book>.markup.json beside the book)")
     cmd.add_argument("--no-markup", action="store_true", help="ignore the book's markup")
-    cmd.add_argument("--bitrate", default="64k", help="M4B audio bitrate (default 64k)")
-    return parser
+
+
+def _quality_flags(cmd: argparse.ArgumentParser) -> None:
+    cmd.add_argument("--qa", action=argparse.BooleanOptionalAction, default=True,
+                     help="check every Fragment with speech recognition and retake mismatches (default: on)")
+    cmd.add_argument("--qa-level", choices=sorted(QA_LEVELS), default="standard",
+                     help="how strict QA is; stricter means more retakes (default: standard)")
+    cmd.add_argument("--takes", type=int, default=None,
+                     help="most Takes per Fragment when QA finds a mismatch (default: Folivox's own)")
+
+
+def _meta_flags(cmd: argparse.ArgumentParser) -> None:
+    cmd.add_argument("--title", default=None, help="title written to the audiobook (default: from the Book)")
+    cmd.add_argument("--author", default=None, help="author (default: from the Book)")
+    cmd.add_argument("--narrator", default=None, help="Narrator name for the composer tag (default: the voice)")
+    cmd.add_argument("--series", default=None, help="series name")
+    cmd.add_argument("--series-number", default=None, help="number in the series, e.g. 2")
+    cmd.add_argument("--year", default=None, help="year (default: from the Book)")
+    cmd.add_argument("--description", default=None, help="description / annotation (default: from the Book)")
+
+
+def _text_flags(cmd: argparse.ArgumentParser) -> None:
+    cmd.add_argument("--pronounce", type=Path, action="append", default=None, metavar="FILE",
+                     help="custom pronunciations, 'name = how to read it' (repeatable; default: the Book's own)")
+    cmd.add_argument("--max-chars", type=int, default=None,
+                     help="longest Fragment sent to the model at once (default: the engine's own)")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -75,14 +133,72 @@ def render_and_assemble(args: argparse.Namespace, events: Events) -> Path:
     for note in getattr(book, "warnings", []):
         events.warning(note)
     wav, transcript, narrator_name = _voice(args.voice, args.voice_text, book.lang)
-    opts = RenderOptions(output=args.out, work_dir=args.work_dir, tts=ENGINE, device=args.device,
-                         voice_wav=wav, voice_text=transcript,
-                         markup=_markup(args), bitrate=args.bitrate)
+    opts = render_options(args, book, wav, transcript, narrator_name)
     render(book, opts, events)
-    meta = BookMeta(title=book.title or args.book.stem, author=book.author, year=book.year,
-                    comment=book.annotation, narrator=narrator_name)
-    return assemble(opts.resolved_work_dir(), args.out, speed=args.speed, meta=meta, cover=book.cover,
-                    events=events, bitrate=args.bitrate)
+    meta = _book_meta(args, book, narrator_name)
+    return assemble(opts.resolved_work_dir(), args.out, speed=args.speed, meta=meta, cover=_cover_bytes(args, book),
+                    events=events, bitrate=args.bitrate, mp3=args.mp3)
+
+
+def render_options(args: argparse.Namespace, book, wav: Path, transcript: str | None,
+                   narrator_name: str) -> RenderOptions:
+    """The render settings this command forwards: every flag is one ``RenderOptions`` field.
+
+    Speed is deliberately absent: it is applied at Assembly (ADR 0002), never to the Takes.
+    """
+    return RenderOptions(
+        output=args.out, work_dir=args.work_dir, tts=ENGINE, device=args.device,
+        voice_wav=wav, voice_text=transcript, markup=_markup(args), bitrate=args.bitrate,
+        chapters=args.chapters, depth=args.depth, preview=args.preview,
+        lang=args.lang, qa=args.qa, qa_threshold=QA_LEVELS[args.qa_level],
+        **({} if args.takes is None else {"max_takes": args.takes}),
+        **({} if args.max_chars is None else {"max_chars": args.max_chars}),
+        pronounce=tuple(args.pronounce or ()),
+        cover=_cover_path(args), no_cover=_no_cover(args),
+        meta=_meta_dict(args),
+    )
+
+
+def _meta_dict(args: argparse.Namespace) -> dict[str, str]:
+    """Only the details the operator set: Folivox keeps the Book's own value for an absent key."""
+    given = {"title": args.title, "author": args.author, "narrator": args.narrator, "series": args.series,
+             "series_part": args.series_number, "year": args.year, "description": args.description}
+    return {key: value for key, value in given.items() if value is not None}
+
+
+def _cover_path(args: argparse.Namespace) -> Path | None:
+    cover = getattr(args, "cover", None)
+    if not cover or cover.lower() == "none":
+        return None
+    path = Path(cover).expanduser()
+    if not path.is_file():
+        raise ValueError(f"cover image not found: {path}")
+    return path
+
+
+def _no_cover(args: argparse.Namespace) -> bool:
+    return (getattr(args, "cover", None) or "").lower() == "none"
+
+
+def _cover_bytes(args: argparse.Namespace, book) -> bytes | None:
+    """The cover Assembly attaches: the one named on the command line, else the Book's own."""
+    path = _cover_path(args)
+    if path is not None:
+        return path.read_bytes()
+    return None if _no_cover(args) else book.cover
+
+
+def _book_meta(args: argparse.Namespace, book, narrator_name: str) -> BookMeta:
+    """The audiobook's tags: the operator's edits, then the Book's own values, then the Narrator."""
+    return BookMeta(
+        title=args.title or book.title or args.book.stem,
+        author=args.author or book.author,
+        year=args.year or book.year,
+        comment=args.description or book.annotation,
+        narrator=args.narrator or narrator_name,
+        series=args.series or "",
+        series_part=args.series_number or "",
+    )
 
 
 def _markup(args: argparse.Namespace) -> Path | None:

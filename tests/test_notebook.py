@@ -97,32 +97,57 @@ def test_pip_is_seeded_into_the_uv_venv():
         "the notebook no longer seeds pip into the uv venv; `python -m pip` will fail with No module named pip")
 
 
-def test_kaggle_never_starts_a_studio_nobody_can_reach():
-    """Kaggle has no port proxy or documented tunnel; a server there just burns the session."""
+def test_the_studio_starts_on_both_platforms_but_only_colab_relaxes_the_host_guard():
+    """The studio is reachable everywhere now (ADR 0004); only Colab's cross-site proxy needs the workaround.
+
+    On Kaggle the server must stay loopback-bound with Folivox's Host guard on, because the tunnel rewrites
+    `Host` rather than the guard being switched off.
+    """
     serving = [src for src in _code_cells() if "folivox_ming.serve" in src]
 
-    assert serving, "the Colab path should still start the studio"
-    for cell in serving:
-        tree = ast.parse(_as_python(cell))
-        starts = [
-            node for stmt in tree.body for node in ast.walk(stmt)
-            if isinstance(node, ast.Call) and getattr(node.func, "attr", "") == "Popen"
-        ]
-        guarded = [
-            node for stmt in tree.body
-            if isinstance(stmt, ast.If) and isinstance(stmt.test, ast.Name) and stmt.test.id == "IS_COLAB"
-            for node in ast.walk(stmt)
-            if isinstance(node, ast.Call) and getattr(node.func, "attr", "") == "Popen"
-        ]
-        assert starts, "no studio process start found"
-        assert len(guarded) == len(starts), "the studio may only be started under `if IS_COLAB`"
+    assert serving, "the notebook no longer starts the studio"
+    cell = serving[0]
+    assert "IS_COLAB" in cell, "the Colab-only flags must be conditional, not unconditional"
+    assert '"--notebook-proxy"' in cell, "Colab's cross-site iframe needs the adapter"
+    assert '"--host"' in cell and '"0.0.0.0"' in cell, (
+        "the Colab branch must ask for 0.0.0.0 explicitly; serve.py now defaults to loopback")
 
 
-def test_there_is_no_tunnel_cell():
-    """The cloudflared tunnel was Kaggle-only, third-party and undocumented; it also fights the 20-minute idle cap."""
+def test_the_tunnel_is_on_demand_and_safe():
+    """ADR 0004 allows a tunnel, under constraints that this pins.
+
+    It must be its own cell (never part of the top-to-bottom run), it must forward to loopback, and it must
+    rewrite `Host` so Folivox's DNS-rebinding guard stays on. A quick tunnel URL is a secret and the notebook
+    must say so.
+    """
     text = NB.read_text(encoding="utf-8").lower()
 
-    assert "cloudflared" not in text, "the tunnel cell was removed; Kaggle renders to its Output instead"
+    assert "cloudflared" in text, "the tunnel cell is how Kaggle reaches the studio"
+    assert "--http-host-header" in text, (
+        "without the Host rewrite the studio refuses the tunnel's Host header")
+    assert "127.0.0.1" in text, "the tunnel must forward to loopback, not to a public interface"
+    assert "secret" in text, "the tunnel URL is public to anyone holding it; the notebook must say so"
+
+
+def test_the_tunnel_is_never_part_of_the_render_path():
+    """A render must work with no tunnel: only the tunnel's own cells may use its handle."""
+    cells = _code_cells()
+    owners = [i for i, src in enumerate(cells) if "cloudflared" in src or 'studio["tunnel"]' in src]
+
+    assert len(owners) == 2, f"the tunnel should own exactly two cells (start, stop), found {owners}"
+    # A comment may mention the tunnel; only the two owning cells may touch it.
+    for index, src in enumerate(cells):
+        if index in owners:
+            continue
+        assert 'studio["tunnel"]' not in src, (
+            f"cell {index} uses the tunnel handle; the render path must not depend on it")
+
+
+def test_the_tunnel_can_be_stopped():
+    """A quick tunnel outlives the tab; the notebook must offer a way to close it."""
+    sources = "\n".join(_code_cells())
+
+    assert 'studio["tunnel"]' in sources and "terminate()" in sources, "no cell stops the tunnel"
 
 
 def test_a_previous_session_can_be_resumed():

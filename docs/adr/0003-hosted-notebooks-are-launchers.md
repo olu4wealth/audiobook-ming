@@ -28,9 +28,10 @@ publish and launch it, and a decision about the studio on a host where no port i
 3. **Kaggle** gets a repository-owned `kernel-metadata.json` and a GitHub Action that publishes it with
    `--no-run` by default. The public version is code only: it cannot leak a token or an Output, and it spends
    no GPU quota. The owner can dispatch an executed run explicitly.
-4. **No studio, no tunnel on Kaggle.** Nothing outside the session can reach the port, and a third-party tunnel
-   fights the 20-minute idle cap. The Kaggle path renders in the foreground to `/kaggle/working`, which Kaggle
-   saves with the version; a later session attaches it as input to resume.
+4. **~~No studio, no tunnel on Kaggle.~~ Superseded by [ADR 0004](0004-kaggle-studio-through-a-tunnel.md).**
+   Nothing outside the session can reach the port — that remains true — so the studio is reached through an
+   on-demand tunnel the user starts. The Kaggle path still renders in the foreground to `/kaggle/working`, which
+   Kaggle saves with the version, as the fallback when no tunnel is open.
 5. **No undocumented launch endpoint.** The Kaggle link points at the notebook's stable page. The
    `kernels/welcome?src=` endpoint used by third-party badges is not contractual and is not built on.
 

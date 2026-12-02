@@ -81,6 +81,31 @@ def test_unrendered_chapter_never_becomes_a_mark(tmp_path, work_folder_factory):
     assert [m["tags"]["title"] for m in _probe(out)["chapters"]] == ["Opening"]
 
 
+def test_mp3_writes_one_file_per_chapter_into_the_out_folder(tmp_path, work_folder):
+    """`--mp3` fills a folder instead of writing one M4B; the folder is what `--out` names."""
+    out = tmp_path / "book-mp3"
+
+    assemble(work_folder.dir, out, speed=1.0, meta=META, mp3=True)
+
+    files = sorted(p.name for p in out.glob("*.mp3"))
+    assert len(files) == len(work_folder.chapters)
+    assert all(name.endswith(".mp3") for name in files)
+    assert not (tmp_path / "book-mp3.m4b").exists()
+
+
+def test_mp3_chapters_are_stretched_at_the_requested_speed(tmp_path, work_folder):
+    """MP3 goes through the same speed step as the M4B: the Takes are still never touched."""
+    plain = tmp_path / "plain"
+    fast = tmp_path / "fast"
+
+    assemble(work_folder.dir, plain, speed=1.0, meta=META, mp3=True)
+    assemble(work_folder.dir, fast, speed=1.15, meta=META, mp3=True)
+
+    plain_first = sf.info(str(next(iter(sorted(plain.glob("*.mp3")))))).duration
+    fast_first = sf.info(str(next(iter(sorted(fast.glob("*.mp3")))))).duration
+    assert fast_first == pytest.approx(plain_first / 1.15, rel=0.02)
+
+
 def _write_cover(path) -> None:
     """A square cover, produced with the same ffmpeg the assembly uses."""
     proc = subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i",

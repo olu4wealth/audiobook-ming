@@ -26,6 +26,7 @@ import re
 import sys
 
 ENGINE = "ming"
+LOOPBACK = "127.0.0.1"
 _CROSS_SITE_HEADERS = frozenset({b"origin", b"sec-fetch-site"})
 
 
@@ -86,12 +87,15 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="folivox_ming.serve",
         description="Serve the Folivox studio for remote access (a tunnel, a notebook proxy). "
-                    "Access still requires the token this prints.")
-    parser.add_argument("--host", default="0.0.0.0", help="interface to bind (default 0.0.0.0)")
+                    "Loopback by default; access still requires the token this prints.")
+    parser.add_argument("--host", default=LOOPBACK,
+                        help=f"interface to bind (default {LOOPBACK}: a tunnel forwards to it, and Folivox's "
+                             f"Host-header guard stays on)")
     parser.add_argument("--port", type=int, default=8765, help="port to listen on (default 8765)")
     parser.add_argument("--notebook-proxy", action="store_true",
-                        help="adapt to a notebook iframe: drop Origin/Sec-Fetch-Site and relax the "
-                             "session cookie; the token is still required")
+                        help="adapt to a notebook iframe (Colab): drop Origin/Sec-Fetch-Site and relax the "
+                             "session cookie, and turn the Host-header guard off. Do not use it with a tunnel: "
+                             "a tunnel is same-site and needs no workaround")
     return parser
 
 
@@ -107,9 +111,10 @@ def main(argv: list[str] | None = None) -> int:
     from folivox.ui.app import create_app
 
     token = ui_token()
-    # port=None is Folivox's own switch: it turns off the Host-header check. The token check remains.
     select_ming_by_default()
-    app = create_app(token=token, port=None)
+    # port=None is Folivox's own switch to drop the Host-header check. Only a notebook proxy needs that: a
+    # tunnel presents a Host we chose, so the guard can stay on and still refuse anything else.
+    app = create_app(token=token, port=None if args.notebook_proxy else args.port)
     if args.notebook_proxy:
         app = NotebookProxy(app)
 

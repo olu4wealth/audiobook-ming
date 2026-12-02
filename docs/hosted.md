@@ -16,6 +16,9 @@ Both give a free T4. Neither tracks the repository after it opens: the copy you 
 Run the cells top to bottom. The studio starts in a background child process and opens in a panel; the
 token goes in the URL. You can download a finished chapter while the rest of the book renders.
 
+The studio binds loopback by default. Colab is the one host that needs otherwise, so its cell asks for
+`--host 0.0.0.0 --notebook-proxy` explicitly; the other platforms leave Folivox's `Host` guard on.
+
 The panel is cross-site to `colab.google`, so the studio runs with `--notebook-proxy`: that drops the
 `Origin`/`Sec-Fetch-Site` headers Colab's iframe adds and makes Folivox's session cookie cross-site capable
 (`SameSite=None; Secure`). The token still guards every API call. The adapter is off by default because it
@@ -36,8 +39,23 @@ reaches it. Access still needs the token; treat the URL as a secret and do not l
 
 ## Kaggle
 
-There is no port proxy and no documented tunnel, so the notebook starts no studio. The render cell runs in the
-foreground; a stopped session resumes by restoring the work folder from a previous Output.
+There is no port proxy, so the studio is reached through a tunnel you start yourself — the **4c** cell. It
+starts `cloudflared` against loopback and prints a public URL; run it only when you want the studio, because
+nothing else depends on it and the render path works without it.
+
+The tunnel rewrites `Host` to `127.0.0.1:8765` (`--http-host-header`), so the studio keeps Folivox's
+DNS-rebinding guard on; the token is still the only gate. Two things to hold onto:
+
+- **The URL is a secret.** A quick tunnel is public to anyone holding the link. Do not paste it anywhere, and do
+  not leave a session unattended.
+- **The link dies, the render does not.** The 20-minute idle cap and the session end both kill it; run the cell
+  again for a new URL. A stable name needs a named Cloudflare tunnel (a domain) or `ssh -R` to a host you own —
+  both free, neither required.
+
+Stop it with the **4d** cell when you are done: closing the browser tab does not stop the tunnel.
+
+The foreground render cell still works and is the fallback when no tunnel is open. Kaggle saves `/kaggle/working`
+with the version, so a render started there survives the session.
 
 Kaggle limits that matter:
 

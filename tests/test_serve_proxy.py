@@ -99,6 +99,40 @@ def test_it_keeps_an_explicitly_chosen_engine(monkeypatch):
     assert os.environ["FOLIVOX_TTS"] == "cosyvoice3"
 
 
+def test_the_studio_binds_loopback_unless_told_otherwise():
+    """Defaulting to 0.0.0.0 exposed the studio to every interface; a tunnel only needs loopback.
+
+    The Colab cell asks for 0.0.0.0 explicitly, at the one call site whose proxy needs it.
+    """
+    args = serve.build_parser().parse_args([])
+
+    assert args.host == "127.0.0.1"
+
+
+def test_the_host_guard_is_only_relaxed_for_a_notebook_proxy(monkeypatch):
+    """`port=None` turns Folivox's DNS-rebinding guard off, so it must not be the default.
+
+    A tunnel presents a Host we chose with --http-host-header, so the guard can stay on there.
+    """
+    seen = {}
+    import folivox.ui.app as ui_app
+
+    def fake_create_app(token=None, port=None, **_ignored):
+        seen["port"] = port
+        return lambda scope, receive, send: None
+
+    monkeypatch.setattr(ui_app, "create_app", fake_create_app)
+    monkeypatch.setattr("folivox.ui.ui_token", lambda: "t")
+    monkeypatch.setitem(__import__("sys").modules, "uvicorn",
+                        type("U", (), {"run": staticmethod(lambda *a, **k: None)}))
+
+    serve.main([])
+    assert seen["port"] == 8765, "the Host guard must stay on by default"
+
+    serve.main(["--notebook-proxy"])
+    assert seen["port"] is None, "a notebook proxy needs the guard off"
+
+
 def test_a_non_http_scope_passes_through():
     seen = {}
 

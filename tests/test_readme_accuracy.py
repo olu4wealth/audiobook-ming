@@ -26,11 +26,14 @@ def _render_help() -> str:
 
 
 def _documented_flags() -> list[str]:
-    """The flags the README lists in its `--out --work-dir ...` block."""
+    """The flags the README lists in its plain flag block (one or more lines of nothing but flags).
+
+    The list is allowed to wrap: it grew past one line when the command stopped being a subset of Folivox's.
+    """
     text = README.read_text(encoding="utf-8")
-    block = re.search(r"```\n((?:--[a-z-]+ ?)+\n)```", text)
+    block = re.search(r"```\n((?:(?:--[a-z0-9-]+ ?)+\n)+)```", text)
     assert block, "the README no longer has a plain flag list; update this test with it"
-    return re.findall(r"--[a-z-]+", block.group(1))
+    return re.findall(r"--[a-z0-9-]+", block.group(1))
 
 
 def test_every_flag_the_readme_lists_exists():
@@ -45,7 +48,7 @@ def test_every_flag_the_readme_lists_exists():
 def test_every_flag_render_accepts_is_documented():
     """The other direction: a flag nobody documented is a flag nobody will use."""
     help_text = _render_help()
-    accepted = set(re.findall(r"--[a-z][a-z-]*", help_text))
+    accepted = set(re.findall(r"--[a-z][a-z0-9-]*", help_text))
     accepted.discard("--help")
     documented = set(_documented_flags())
 
@@ -53,11 +56,16 @@ def test_every_flag_render_accepts_is_documented():
     assert not undocumented, f"render accepts {undocumented} but the README does not mention them"
 
 
-@pytest.mark.parametrize("flag", ["--chapters", "--preview"])
-def test_folivox_only_flags_are_not_claimed_as_ours(flag):
-    """The README says those come from Folivox's own command, not this one."""
-    assert flag not in _render_help(), (
-        f"{flag} now exists on our render: the README's caveat is stale and should be removed")
+@pytest.mark.parametrize("flag", ["--chapters", "--preview", "--mp3", "--depth", "--qa-level"])
+def test_the_flags_that_used_to_be_folivox_only_are_ours_now(flag):
+    """The README once said these came from Folivox's command, not ours.
+
+    That caveat is gone: every flag is a ``RenderOptions`` field this command forwards, and the README must not
+    send a reader to ``folivox render`` for something ``folivox_ming render`` accepts.
+    """
+    assert flag in _render_help(), (
+        f"{flag} is no longer on our render; either restore it or restore the README's caveat")
+    assert "does not forward Folivox's flags" not in README.read_text(encoding="utf-8")
 
 
 def test_the_markup_example_uses_a_real_subcommand():

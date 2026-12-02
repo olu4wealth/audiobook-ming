@@ -92,6 +92,12 @@ A run of the Launcher on Colab or Kaggle. Its GPU and disk belong to that sessio
 not saved to Drive or to the session's Output.
 _Avoid_: runtime, instance, VM
 
+**Studio tunnel** *(ours)*:
+An on-demand relay the Launcher starts so a Hosted session's studio can be opened in a browser. Loopback-bound,
+started by its own cell, absent from the render path. See
+[ADR 0004](docs/adr/0004-kaggle-studio-through-a-tunnel.md).
+_Avoid_: proxy server, reverse proxy, public URL
+
 **Kaggle Kernel** *(ours)*:
 The published copy of the Launcher on Kaggle — one version owned by an account, which another account copies
 to run on its own Hosted session. Not the Python kernel that executes the Launcher's cells.

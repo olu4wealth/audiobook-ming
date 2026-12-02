@@ -11,7 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import soundfile as sf
-from folivox.audio.assemble import BookMeta, ChapterAudio, build_chapter, write_m4b
+from folivox.audio.assemble import BookMeta, ChapterAudio, build_chapter, write_m4b, write_mp3s
 from folivox.journal import Journal
 
 from folivox_ming.reading_speed import ReadingSpeed, warn
@@ -25,16 +25,24 @@ def folder_for(out: Path, speed: float) -> Path:
 
 
 def assemble(work_dir: Path, out: Path, speed: float = 1.0, meta: BookMeta | None = None,
-             cover: bytes | None = None, events=None, bitrate: str = "64k") -> Path:
-    """Stretch every finished Chapter to ``speed`` and write the chaptered M4B beside ``out``."""
+             cover: bytes | None = None, events=None, bitrate: str = "64k", mp3: bool = False) -> Path:
+    """Stretch every finished Chapter to ``speed``, then write the M4B — or one MP3 per Chapter with ``mp3``.
+
+    Both formats consume the same stretched Chapters, so the speed is applied exactly once and the Takes are
+    never touched (ADR 0002). ``out`` is the M4B file, or the folder to fill when ``mp3`` is set.
+    """
     pace = ReadingSpeed.parse(speed, events)
     chapters = stretch_chapters(work_dir, out, pace.value, events)
     if not chapters:
         raise ValueError("Nothing to assemble: no Chapter is fully rendered")
     out = Path(out)
+    meta = meta or journal_meta(work_dir)
+    if mp3:
+        write_mp3s(chapters, out, meta, cover, bitrate)
+        return out
     # Folivox writes the file next to the target and renames it, so a failed encode cannot damage an earlier
     # good book.
-    write_m4b(chapters, out, meta or journal_meta(work_dir), cover, bitrate)
+    write_m4b(chapters, out, meta, cover, bitrate)
     return out
 
 

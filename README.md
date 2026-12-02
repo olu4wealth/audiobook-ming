@@ -45,14 +45,19 @@ Writes `out/book.m4b` plus one file per chapter in `out/book.chapters/speed-1.1/
 the model. Outside 0.85–1.15 it warns; the stretch gets audible.
 
 ```
---out --work-dir --speed --device --voice --voice-text --markup --no-markup --bitrate
+--lang --chapters --depth --preview --out --mp3 --work-dir --speed --bitrate --device --cover
+--voice --voice-text --markup --no-markup --qa --no-qa --qa-level --takes
+--title --author --narrator --series --series-number --year --description
+--pronounce --max-chars
 ```
+
+Every flag is one Folivox render setting, so this command is not a cut-down version of `folivox render`.
+`--chapters 1-3,5` renders part of a book; `--preview 600` reads the first 600 characters of each Chapter for a
+quick listen; `--mp3` fills `--out` with one MP3 per Chapter instead of writing a single M4B; `--qa/--no-qa` and
+`--qa-level` trade retakes against speed. `--cover none` writes no cover.
 
 `--voice` takes a catalog id (`folivox voices`) or your own WAV/FLAC. A file needs its transcript, via
 `--voice-text "…"` or a `.txt` beside it. `.markup.json` beside the book is picked up automatically.
-
-This command does not forward Folivox's flags. For `--chapters`, `--preview` or `--depth`, call
-`folivox render --tts ming …` directly.
 
 A stopped render resumes — run the same command again.
 
