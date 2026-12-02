@@ -72,12 +72,13 @@ def test_a_second_speed_reuses_the_takes(tmp_path, book_file, work_folder, stub_
     assert (tmp_path / "b.chapters" / "speed-0.9").is_dir()
 
 
-def _recording(tmp_path, name="mine.wav"):
+def _recording(tmp_path, name="mine.wav", seconds=3.5):
     import numpy as np
     import soundfile as sf
 
     path = tmp_path / name
-    sf.write(str(path), np.zeros(44100, dtype=np.float32), 44100, subtype="PCM_16")
+    # Long enough to pass Folivox's own sample-length floor (3 s), which now governs a supplied recording.
+    sf.write(str(path), np.zeros(int(44100 * seconds), dtype=np.float32), 44100, subtype="PCM_16")
     return path
 
 
@@ -104,7 +105,11 @@ def test_a_transcript_beside_the_recording_is_used(tmp_path, book_file, work_fol
 
 
 def test_a_recording_without_a_transcript_is_refused(tmp_path, book_file, work_folder, capsys):
-    """Guessing the transcript would silently clone the wrong voice; Ming needs the real words."""
+    """Guessing the transcript would silently clone the wrong voice; Ming needs the real words.
+
+    The refusal comes from Folivox's own ``load_voice``, so it names the same remedies ``folivox render`` does
+    rather than a second edition of the message.
+    """
     mine = _recording(tmp_path)
 
     code, _ = _opts_for(tmp_path, book_file, work_folder, ["--voice", str(mine)])

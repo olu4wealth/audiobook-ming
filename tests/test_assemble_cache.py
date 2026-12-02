@@ -48,6 +48,22 @@ def test_a_new_speed_keeps_the_earlier_speed_s_audio(tmp_path, work_folder):
     assert len(list((root / "speed-1.15").glob("*.flac"))) == len(work_folder.chapters)
 
 
+def test_going_back_to_a_speed_rebuilds_nothing(tmp_path, work_folder):
+    """Each speed keeps its own cache record, so alternating speeds does not re-stretch every time.
+
+    One shared record per Chapter was overwritten by whichever speed ran last: the stretched files for both
+    speeds were still on disk, but the record could only describe one of them.
+    """
+    out = tmp_path / "book.m4b"
+    assemble(work_folder.dir, out, speed=1.15, meta=META)
+    fast = _snapshot(out.parent / (out.stem + ".chapters") / "speed-1.15")
+
+    assemble(work_folder.dir, out, speed=0.9, meta=META)
+    assemble(work_folder.dir, out, speed=1.15, meta=META)
+
+    assert _snapshot(out.parent / (out.stem + ".chapters") / "speed-1.15") == fast
+
+
 @pytest.mark.parametrize("speed", [0, -1, float("nan")])
 def test_impossible_speeds_are_refused_before_any_audio_is_written(tmp_path, work_folder, speed):
     out = tmp_path / "book.m4b"
@@ -141,7 +157,7 @@ def test_a_chapter_folivox_never_assembled_is_stretched_and_not_recorded(
     assert stretched.is_file()
     journal = Journal(folder.dir)
     try:
-        assert journal.meta("ming_assembly_0") is None
-        assert journal.meta("ming_assembly_1") is not None
+        assert journal.meta("ming_assembly_0_speed_1.15") is None
+        assert journal.meta("ming_assembly_1_speed_1.15") is not None
     finally:
         journal.close()

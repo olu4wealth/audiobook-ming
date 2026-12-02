@@ -14,7 +14,8 @@ from folivox.audio.assemble import BookMeta
 from folivox.pipeline import Events, RenderOptions, render
 from folivox.readers import read_book
 
-from .assemble import assemble, check_speed
+from .assemble import assemble
+from .reading_speed import ReadingSpeed
 
 ENGINE = "ming"
 
@@ -58,7 +59,9 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     events = ConsoleEvents()
     try:
-        check_speed(args.speed)  # fail before rendering; Assembly emits the out-of-range warning once
+        # Fail before rendering; Assembly validates again and emits the out-of-range warning once, at the point
+        # it can actually be acted on.
+        ReadingSpeed.parse(args.speed)
         path = render_and_assemble(args, events)
     except (ValueError, RuntimeError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -103,9 +106,9 @@ def _markup(args: argparse.Namespace) -> Path | None:
 def _voice(voice: str, voice_text: str | None = None, book_lang: str = "") -> tuple[Path, str | None, str]:
     """The Narrator as ``(recording, transcript, name)``: a catalog id, or your own WAV/FLAC.
 
-    Ming clones a voice from a sample *and its transcript*, so a file needs the words it says. Mirrors Folivox's
-    own resolver: a catalog id brings its transcript, a path brings none unless ``--voice-text`` names one (or a
-    ``.txt`` sits beside it).
+    A catalog id brings its own recording, transcript and display name. A file goes through Folivox's own
+    ``load_voice``, so transcript resolution (``--voice-text``, a ``.txt`` beside the recording) and the sample
+    length limits are the host's rules rather than a second copy of them — the same ones ``folivox render`` applies.
     """
     from folivox import voices
 
@@ -118,13 +121,7 @@ def _voice(voice: str, voice_text: str | None = None, book_lang: str = "") -> tu
         known = ", ".join(v.id for v in voices.all_voices())
         raise ValueError(f"unknown Narrator voice {voice!r} (catalog: {known}) — or give a WAV/FLAC path")
 
-    if voice_text:
-        text = voice_text
-    else:
-        beside = path.with_suffix(".txt")
-        text = beside.read_text(encoding="utf-8").strip() if beside.is_file() else None
-    if not text:
-        raise ValueError(
-            f"{path.name} needs its transcript: pass --voice-text \"the words the sample says\", or write them "
-            f"to {beside.name} beside it. Ming clones a voice from the recording and the text together.")
-    return path, text, path.stem
+    from folivox.tts.voice import load_voice
+
+    sample = load_voice(path, voice_text)
+    return sample.wav, sample.transcript, path.stem

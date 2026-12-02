@@ -114,7 +114,7 @@ def test_text_normalisation_is_switched_off_when_pynini_is_absent(engine, voice,
     ("你好", "TTS", "Chinese"),
     ("こんにちは", "MULTILINGUAL", "Japanese"),
     ("안녕하세요", "MULTILINGUAL", "Korean"),
-    ("Bonjour tout le monde.", "TTS", "English"),  # Latin text is read as English: documented limit
+    ("Bonjour tout le monde.", "TTS", "English"),  # no hint: Latin script alone is read as English
 ])
 def test_each_fragment_is_read_in_the_right_task(engine, voice, log, text, task, language_id):
     engine.synthesize_audio(text, voice, seed=1, speed=1.0)
@@ -122,6 +122,42 @@ def test_each_fragment_is_read_in_the_right_task(engine, voice, log, text, task,
     call = log()[-1]
     assert (call["task"], call["language_id"]) == (task, language_id)
     assert call["use_spk_emb"] is True
+
+
+def test_the_fragments_own_language_wins_over_its_script(engine, voice, log):
+    """Folivox knows a Fragment's language from the markup; script detection cannot tell French from English.
+
+    The hint used to be dropped by the base class's ``prepare``, so every Latin-language Fragment was read as
+    English no matter what the markup said.
+    """
+    engine.synthesize_audio("Bonjour tout le monde.", voice, seed=1, speed=1.0, lang="fr")
+
+    call = log()[-1]
+    assert (call["task"], call["language_id"]) == ("MULTILINGUAL", "French")
+
+
+def test_the_hint_reaches_the_engine_through_folivox_s_two_stages(engine, voice, log):
+    """The pipeline calls ``prepare`` then ``finish``; the language must survive that split, not just one call."""
+    prepared, seconds = engine.prepare("Bonjour tout le monde.", voice, seed=1, lang="fr")
+    assert seconds == 0.0
+
+    engine.finish(prepared, voice, speed=1.0)
+
+    call = log()[-1]
+    assert call["language_id"] == "French"
+
+
+def test_a_regional_tag_uses_its_primary_language(engine, voice, log):
+    engine.synthesize_audio("Bonjour tout le monde.", voice, seed=1, speed=1.0, lang="fr-CA")
+
+    assert log()[-1]["language_id"] == "French"
+
+
+def test_a_language_ming_cannot_read_falls_back_to_the_script(engine, voice, log):
+    """The default Narrator is Russian and Ming has no Russian task: the script's verdict is the honest answer."""
+    engine.synthesize_audio("Hello there.", voice, seed=1, speed=1.0, lang="ru")
+
+    assert log()[-1]["language_id"] == "English"
 
 
 def test_language_for_ignores_latin_and_prefers_kana_over_kanji():
@@ -177,9 +213,9 @@ def test_the_engine_recovers_after_a_timeout(engine, voice, monkeypatch):
 def test_close_leaves_no_child_process(engine, voice):
     engine.start(voice)
     worker = engine._worker
-    assert worker is not None and worker.proc.poll() is None
+    assert worker.alive
 
     engine.close()
 
-    assert engine._worker is None
-    assert worker.proc.poll() is not None
+    assert not worker.alive
+    assert worker.proc is None
