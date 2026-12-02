@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import pathlib
+import re
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 METADATA = ROOT / "kernel-metadata.json"
@@ -26,6 +27,22 @@ def test_the_kaggle_kernel_is_public_and_code_only():
     assert meta["enable_internet"] is True, "the notebook installs from git and Hugging Face"
     assert meta["machine_shape"] == "NvidiaTeslaT4", "the free GPU the notebook is written for"
     assert (ROOT / meta["code_file"]).is_file(), "code_file must point at the notebook"
+
+
+def _slug(title: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")
+
+
+def test_the_published_url_matches_the_metadata():
+    """Kaggle derives the URL slug from the title, so the id and every link must agree with it."""
+    meta = json.loads(METADATA.read_text(encoding="utf-8"))
+    url = f"kaggle.com/code/{meta['id']}"
+
+    assert meta["id"].split("/")[1] == _slug(meta["title"]), (
+        "Kaggle builds the slug from the title; the id must use the same slug")
+
+    for path in (ROOT / "README.md", ROOT / "docs" / "hosted.md"):
+        assert url in path.read_text(encoding="utf-8"), f"{path.name} does not link the published kernel"
 
 
 def test_the_workflow_pushes_without_executing_by_default():

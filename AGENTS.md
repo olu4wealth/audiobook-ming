@@ -12,6 +12,15 @@ Default five canonical roles: `needs-triage`, `needs-info`, `ready-for-agent`, `
 
 Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
 
+### Review standards
+
+Judgement rules for the review axis. See `docs/agents/review.md`.
+
+### Hosted runners and Folivox internals
+
+Colab/Kaggle launch, limits and the smoke checklist: `docs/hosted.md`. Folivox's hard-coded engine list, provider
+resolution, studio data paths and the guards the notebook adapter relaxes: `docs/folivox-internals.md`.
+
 ### Checks
 
 `pip install -e ".[dev]"`, then `ruff check .` and `python -m pytest -q`. CI (`.github/workflows/ci.yml`) runs both on 3.10 and 3.12.

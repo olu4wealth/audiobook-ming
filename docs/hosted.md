@@ -80,6 +80,31 @@ own, as the workflow does; it just has no update path.
 
 Colab's `/github/` URL is the equivalent, with no copy step to think about.
 
+## Smoke checklist
+
+What each studio action should do, so a hosted run can be checked without guessing:
+
+| Action | Expected |
+|---|---|
+| **Preview** | Plays in the browser only. It is staged under `~/.local/share/folivox/ui/previews/<id>/preview.m4b` and is *not* written to the output folder. |
+| **Render** (start with one chapter) | Writes `<output>/<book>.m4b`. Use an absolute folder such as `/content/out`. |
+| **Upload** | Accepts FB2, EPUB, DOCX, PDF, TXT, ZIP up to 200 MB. The line under the drop area says "Reading <name>…", then the book appears. |
+| **Is it Ming?** | During a render, `ps aux` lists a `folivox_ming.worker` process. |
+| **Step 3 engine** | Always reads CosyVoice 3. The server sets `FOLIVOX_TTS=ming`, and that is the engine rendered. |
+
+If an upload looks silent, the browser console and Network tab show the truth. The server-side check, with the
+book already in the kernel's filesystem, is:
+
+```python
+import requests
+r = requests.post("http://127.0.0.1:8765/api/books",
+                  headers={"x-folivox-token": studio["token"]},
+                  files={"file": open("/content/book.epub", "rb")})
+print(r.status_code, r.text[:300])
+```
+
+A 200 means the server accepted it; reload the panel to see it under earlier books.
+
 ## What the tests cover
 
 `tests/test_notebook.py` and `tests/test_hosted.py` pin the contract statically: the revision the notebook
