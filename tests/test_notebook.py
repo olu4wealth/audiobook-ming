@@ -129,18 +129,32 @@ def test_the_tunnel_is_on_demand_and_safe():
         "rewriting Host makes Origin and Host disagree, and the studio refuses every upload as cross-site")
 
 
-def test_the_studio_is_told_the_tunnels_address():
-    """The fix for that refusal: the studio accepts the public name, so Origin and Host agree.
-
-    The tunnel must be created before the studio, because the studio is started with the URL it printed.
-    """
+def test_one_cell_starts_the_tunnel_and_the_studio():
+    """They belong together: a tunnel without a studio, or a studio started with an expired URL, is a studio
+    that looks healthy and cannot be reached. One cell starts both, tunnel first, in that order."""
     cells = _code_cells()
-    tunnel = next(i for i, src in enumerate(cells) if "cloudflared" in src)
-    studio = next(i for i, src in enumerate(cells) if "folivox_ming.serve" in src)
+    both = [i for i, src in enumerate(cells) if "cloudflared" in src and "folivox_ming.serve" in src]
 
-    assert tunnel < studio, "the tunnel prints the URL the studio must be started with"
-    assert "PUBLIC_URL = url" in cells[tunnel], "the tunnel cell must record the URL for the studio cell"
-    assert "--public-url" in cells[studio], "the studio must be told the address the browser will use"
+    assert len(both) == 1, f"the tunnel and the studio must start in one cell, found {both}"
+    cell = cells[both[0]]
+    assert cell.index("def open_tunnel") < cell.index("def start_studio"), "tunnel first: the studio needs its URL"
+    assert "stop_all()" in cell, "re-running must replace both processes, not leak the old ones"
+
+
+def test_the_studio_is_told_the_tunnels_address():
+    """The fix for the cross-site refusal: the studio accepts the public name, so Origin and Host agree."""
+    cell = next(src for src in _code_cells() if "cloudflared" in src)
+
+    assert "open_tunnel()" in cell, "the tunnel's URL must be captured"
+    assert 'start_studio(url)' in cell, "the studio must be started with that URL"
+    assert "--public-url" in cell, "the studio must be told the address the browser will use"
+
+
+def test_a_re_run_replaces_rather_than_duplicates():
+    """Running the cell again is how a dead URL is replaced, so it must not leave the old tunnel or studio."""
+    cell = next(src for src in _code_cells() if "cloudflared" in src)
+
+    assert cell.count("stop_all()") >= 2, "stop_all must be defined and called before starting again"
 
 
 def test_the_tunnel_cell_says_the_url_expires():
@@ -155,28 +169,27 @@ def test_the_tunnel_cell_says_the_url_expires():
 
 
 def test_the_tunnel_cell_owns_its_process():
-    """A local variable in an `else:` branch is unreachable from the stop cell, and re-running would leak.
+    """A branch-local `tunnel = subprocess.Popen(...)` was unreachable from the stop cell and leaked on re-run.
 
-    `tunnel = subprocess.Popen(...)` inside `else:` left the process with no owner: nothing could stop it, and
-    a second run started another while the first still held its name. It lives at module scope as TUNNEL.
+    The handle is a module global (TUNNEL) so stop_all() can find it, and re-running reaps it first.
     """
     cells = _code_cells()
-    tunnel = next(src for src in cells if "cloudflared" in src)
-    stop = next(src for src in cells if "terminate()" in src and "TUNNEL" in src)
+    cell = next(src for src in cells if "cloudflared" in src)
+    stop = next(src for src in cells if "stop_all()" in src and "def stop_all" not in src)
 
-    assert "TUNNEL = subprocess.Popen" in tunnel, "the tunnel must be a module-level handle, not a branch local"
-    assert 'globals().get("TUNNEL")' in tunnel, "re-running must reap the previous tunnel before opening another"
-    assert 'globals().get("TUNNEL")' in stop, "the stop cell has to find the process it is stopping"
-    assert 'studio["tunnel"]' not in tunnel, "the studio does not own the tunnel any more"
+    assert "global TUNNEL" in cell, "the tunnel must be a module-level handle, not a branch local"
+    assert 'globals().get("TUNNEL")' in cell, "re-running must find the previous tunnel"
+    stop_def = next(src for src in cells if "def stop_all" in src)
+    assert 'globals().get("TUNNEL")' in stop_def, "the stop helper has to find the process it is stopping"
+    assert stop, "a cell must call the stop helper"
 
 
 def test_the_tunnel_is_never_part_of_the_render_path():
-    """A render must work with no tunnel: only the tunnel's own cells may touch its handle."""
+    """A render must work with no tunnel: no other cell mentions it."""
     cells = _code_cells()
-    owners = [i for i, src in enumerate(cells) if "TUNNEL" in src]
+    owners = [i for i, src in enumerate(cells) if "cloudflared" in src or "stop_all" in src]
 
     assert owners, "no cell creates or stops the tunnel"
-    # A comment may mention the tunnel; only the cells that own it may use it.
     for index, src in enumerate(cells):
         if index in owners:
             continue
