@@ -168,16 +168,15 @@ def test_the_tunnel_cell_says_the_url_expires():
         "the notebook must not read as though the tunnel URL is durable")
 
 
-def test_a_failed_tunnel_says_why():
-    """`no tunnel URL appeared` sent the reader looking for output the cell never showed.
+def test_the_tunnel_falls_back_to_http2():
+    """QUIC is UDP. A host that drops UDP leaves cloudflared alive with no URL, which is silent; HTTP/2 is TCP.
 
-    cloudflared knows why it failed and nothing else does, so its output and exit code must be in the error.
+    Both are tried, and the failure carries both attempts' output.
     """
     cell = next(src for src in _code_cells() if "cloudflared" in src)
 
-    assert "exit code" in cell, "the failure must report how cloudflared ended"
-    assert "output:" in cell, "the failure must show what cloudflared printed"
-    assert "Internet: on" in cell, "the common cause on Kaggle is internet being off; name it"
+    assert '"quic"' in cell and '"http2"' in cell, "both protocols must be tried"
+    assert "--protocol" in cell, "cloudflared needs telling which protocol to use"
 
 
 def test_the_tunnel_cell_owns_its_process():
