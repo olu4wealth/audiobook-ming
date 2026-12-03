@@ -23,21 +23,17 @@ import kaggle_kernel  # noqa: E402
 
 
 def _fake_kaggle(served: Path | None, monkeypatch) -> None:
-    """Stand in for the two CLI calls: `status` says whether it exists, `pull` writes what Kaggle serves."""
+    """Stand in for `kaggle kernels pull`: a missing kernel cannot be fetched, so the call fails."""
 
     def run(cmd: list[str]) -> subprocess.CompletedProcess:
-        ok = subprocess.CompletedProcess(cmd, 0, "", "")
-        missing = subprocess.CompletedProcess(cmd, 1, "", "")
-        if cmd[1:3] == ["kernels", "status"]:
-            return ok if served else missing
-        if cmd[1:3] == ["kernels", "pull"]:
-            if not served:
-                return missing
-            dest = Path(cmd[cmd.index("-p") + 1])
-            dest.mkdir(parents=True, exist_ok=True)
-            (dest / served.name).write_bytes(served.read_bytes())
-            return ok
-        return subprocess.CompletedProcess(cmd, 2, "", "")
+        if cmd[1:3] != ["kernels", "pull"]:
+            return subprocess.CompletedProcess(cmd, 2, "", "")
+        if not served:
+            return subprocess.CompletedProcess(cmd, 1, "", "")
+        dest = Path(cmd[cmd.index("-p") + 1])
+        dest.mkdir(parents=True, exist_ok=True)
+        (dest / served.name).write_bytes(served.read_bytes())
+        return subprocess.CompletedProcess(cmd, 0, "", "")
 
     monkeypatch.setattr(kaggle_kernel, "_run", run)
 
@@ -65,6 +61,27 @@ def test_a_deleted_kernel_is_reported_not_assumed_fine(tmp_path, monkeypatch, ca
 
     assert kaggle_kernel.check("owner/kernel") == 1
     assert "not published" in capsys.readouterr().out
+
+
+def test_existence_is_not_asked_of_a_run_session(tmp_path, monkeypatch, capsys):
+    """`kaggle kernels status` reports a run session, so it cannot answer "is it published?".
+
+    Using it as the existence probe made a healthy kernel read as missing right after a successful push.
+    """
+    calls: list[list[str]] = []
+
+    def run(cmd: list[str]) -> subprocess.CompletedProcess:
+        calls.append(cmd)
+        dest = Path(cmd[cmd.index("-p") + 1])
+        dest.mkdir(parents=True, exist_ok=True)
+        (dest / NOTEBOOK.name).write_bytes(NOTEBOOK.read_bytes())
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(kaggle_kernel, "_run", run)
+
+    assert kaggle_kernel.check("owner/kernel") == 0
+    assert all(c[1:3] == ["kernels", "pull"] for c in calls), (
+        f"the check must only pull; it also called {[c[1:3] for c in calls]}")
 
 
 def test_the_published_notebook_is_compared_by_cells_not_by_bytes(tmp_path):

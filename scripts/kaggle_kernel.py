@@ -43,10 +43,12 @@ def _run(cmd: list[str]) -> subprocess.CompletedProcess:
 
 
 def published_sources(kernel: str, pull: Path) -> list[tuple[str, str]] | None:
-    """What Kaggle currently serves, or None when the kernel does not exist."""
-    status = _run(["kaggle", "kernels", "status", kernel])
-    if status.returncode != 0:
-        return None
+    """What Kaggle currently serves, or None when it will not hand the kernel back.
+
+    Deliberately does not use ``kaggle kernels status``: that reports a kernel's *run session*, so it says
+    nothing about whether the published notebook exists, and it answers for a kernel that was never executed.
+    Pulling is the honest test — a deleted or renamed kernel cannot be fetched.
+    """
     fetched = _run(["kaggle", "kernels", "pull", kernel, "-p", str(pull), "-w"])
     if fetched.returncode != 0:
         return None
