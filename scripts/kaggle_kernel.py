@@ -51,6 +51,10 @@ def published_sources(kernel: str, pull: Path) -> list[tuple[str, str]] | None:
     """
     fetched = _run(["kaggle", "kernels", "pull", kernel, "-p", str(pull), "-w"])
     if fetched.returncode != 0:
+        # Say why. A check that only prints "not published" cannot distinguish a deleted kernel from a
+        # credential, a slug or a rate-limit problem, and sends the reader after the wrong thing.
+        print(f"kaggle kernels pull {kernel} failed (exit {fetched.returncode}):")
+        print((fetched.stderr or fetched.stdout).strip()[-2000:])
         return None
     candidates = sorted(pull.glob("*.ipynb"))
     return notebook_sources(candidates[0]) if candidates else None
@@ -62,7 +66,7 @@ def check(kernel: str, notebook: Path = ROOT / "notebooks" / "quickstart.ipynb")
         served = published_sources(kernel, Path(tmp))
 
     if served is None:
-        print(f"{kernel}: not published, or Kaggle would not hand it back for comparison")
+        print(f"{kernel}: Kaggle would not hand this notebook back")
         return 1
     if served != notebook_sources(notebook):
         print(f"{kernel}: the published notebook differs from {notebook.relative_to(ROOT)}")

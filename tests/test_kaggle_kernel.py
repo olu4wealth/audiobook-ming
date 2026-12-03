@@ -60,7 +60,17 @@ def test_a_deleted_kernel_is_reported_not_assumed_fine(tmp_path, monkeypatch, ca
     _fake_kaggle(None, monkeypatch)
 
     assert kaggle_kernel.check("owner/kernel") == 1
-    assert "not published" in capsys.readouterr().out
+    assert "would not hand" in capsys.readouterr().out
+
+
+def test_it_says_why_the_pull_failed(tmp_path, monkeypatch, capsys):
+    """A bare "not published" cannot tell a deleted kernel from a credential or a slug problem."""
+    monkeypatch.setattr(kaggle_kernel, "_run", lambda cmd: subprocess.CompletedProcess(
+        cmd, 1, "", "403 Forbidden: missing credentials"))
+
+    assert kaggle_kernel.check("owner/kernel") == 1
+    out = capsys.readouterr().out
+    assert "failed (exit 1)" in out and "403 Forbidden" in out
 
 
 def test_existence_is_not_asked_of_a_run_session(tmp_path, monkeypatch, capsys):
