@@ -94,6 +94,23 @@ def test_existence_is_not_asked_of_a_run_session(tmp_path, monkeypatch, capsys):
         f"the check must only pull; it also called {[c[1:3] for c in calls]}")
 
 
+def test_it_does_not_ask_for_the_current_working_path(tmp_path, monkeypatch):
+    """`-w` means "download to the current working path" and overrides `-p`, so the pull lands in the repo."""
+    seen: list[list[str]] = []
+
+    def run(cmd: list[str]) -> subprocess.CompletedProcess:
+        seen.append(cmd)
+        dest = Path(cmd[cmd.index("-p") + 1])
+        dest.mkdir(parents=True, exist_ok=True)
+        (dest / NOTEBOOK.name).write_bytes(NOTEBOOK.read_bytes())
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(kaggle_kernel, "_run", run)
+    kaggle_kernel.check("owner/kernel")
+
+    assert seen and all("-w" not in c for c in seen), "the pull must honour -p"
+
+
 def test_the_published_notebook_is_compared_by_cells_not_by_bytes(tmp_path):
     """Kaggle rewrites cell ids and execution metadata; that is not drift anyone caused."""
     here = kaggle_kernel.notebook_sources(NOTEBOOK)

@@ -49,14 +49,16 @@ def published_sources(kernel: str, pull: Path) -> list[tuple[str, str]] | None:
     nothing about whether the published notebook exists, and it answers for a kernel that was never executed.
     Pulling is the honest test — a deleted or renamed kernel cannot be fetched.
     """
-    fetched = _run(["kaggle", "kernels", "pull", kernel, "-p", str(pull), "-w"])
+    # No `-w`: it means "download to the current working path" and silently overrides `-p`, so the notebook
+    # would land in the repository root instead of the throwaway folder and the comparison would find nothing.
+    fetched = _run(["kaggle", "kernels", "pull", kernel, "-p", str(pull)])
     if fetched.returncode != 0:
         # Say why. A check that only prints "not published" cannot distinguish a deleted kernel from a
         # credential, a slug or a rate-limit problem, and sends the reader after the wrong thing.
         print(f"kaggle kernels pull {kernel} failed (exit {fetched.returncode}):")
         print((fetched.stderr or fetched.stdout).strip()[-2000:])
         return None
-    candidates = sorted(pull.glob("*.ipynb"))
+    candidates = sorted(pull.rglob("*.ipynb"))
     return notebook_sources(candidates[0]) if candidates else None
 
 
