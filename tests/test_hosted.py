@@ -69,6 +69,18 @@ def test_a_notebook_change_is_pushed_without_anyone_remembering():
     assert "notebooks/**" in text, "the notebook itself must trigger the push"
 
 
+def test_publishing_verifies_what_kaggle_is_serving(tmp_path):
+    """A push reports success and then nothing notices a deleted, renamed or stale kernel.
+
+    That is how the published kernel was deleted without the repository knowing. The workflow must pull the
+    published copy back and fail when it is not this notebook.
+    """
+    text = WORKFLOW.read_text(encoding="utf-8")
+
+    assert "scripts/kaggle_kernel.py check" in text, "the publish must be verified, not fire-and-forget"
+    assert "exit 1" in text, "a mismatch must fail the job"
+
+
 def test_the_workflow_does_not_push_for_unrelated_commits():
     """Every push spends a Kaggle version; a change to the engine does not make the notebook stale."""
     text = WORKFLOW.read_text(encoding="utf-8")

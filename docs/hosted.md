@@ -84,7 +84,14 @@ the T4 shape and internet. `.github/workflows/kaggle.yml` pushes it:
   and on a published release. A notebook change that is never re-pushed leaves Kaggle serving an older copy —
   that is not hypothetical, it happened while the package moved on for two days;
 - skips cleanly when the repository has no Kaggle credentials, so a fork is not red;
-- pushes with `--no-run` unless the dispatch input `run` is true.
+- pushes with `--no-run` unless the dispatch input `run` is true;
+- **then verifies the publish**, by pulling the published notebook back and comparing its cells with the
+  repository's (`scripts/kaggle_kernel.py check`). A push reports success even when the kernel has since been
+  deleted or renamed, so without this step nothing notices. It is also how you check by hand:
+
+  ```bash
+  python scripts/kaggle_kernel.py check     # exit 0: Kaggle serves this notebook
+  ```
 
 Add `KAGGLE_USERNAME` (`femiaboderin`) and `KAGGLE_KEY` — or `KAGGLE_API_TOKEN` — as repository secrets. The
 first successful push creates the notebook; until then the link above 404s.
