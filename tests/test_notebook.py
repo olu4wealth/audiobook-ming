@@ -154,17 +154,33 @@ def test_the_tunnel_cell_says_the_url_expires():
         "the notebook must not read as though the tunnel URL is durable")
 
 
-def test_the_tunnel_is_never_part_of_the_render_path():
-    """A render must work with no tunnel: only the tunnel's own cells may use its handle."""
-    cells = _code_cells()
-    owners = [i for i, src in enumerate(cells) if "cloudflared" in src or 'studio["tunnel"]' in src]
+def test_the_tunnel_cell_owns_its_process():
+    """A local variable in an `else:` branch is unreachable from the stop cell, and re-running would leak.
 
-    assert len(owners) == 2, f"the tunnel should own exactly two cells (start, stop), found {owners}"
-    # A comment may mention the tunnel; only the two owning cells may touch it.
+    `tunnel = subprocess.Popen(...)` inside `else:` left the process with no owner: nothing could stop it, and
+    a second run started another while the first still held its name. It lives at module scope as TUNNEL.
+    """
+    cells = _code_cells()
+    tunnel = next(src for src in cells if "cloudflared" in src)
+    stop = next(src for src in cells if "terminate()" in src and "TUNNEL" in src)
+
+    assert "TUNNEL = subprocess.Popen" in tunnel, "the tunnel must be a module-level handle, not a branch local"
+    assert 'globals().get("TUNNEL")' in tunnel, "re-running must reap the previous tunnel before opening another"
+    assert 'globals().get("TUNNEL")' in stop, "the stop cell has to find the process it is stopping"
+    assert 'studio["tunnel"]' not in tunnel, "the studio does not own the tunnel any more"
+
+
+def test_the_tunnel_is_never_part_of_the_render_path():
+    """A render must work with no tunnel: only the tunnel's own cells may touch its handle."""
+    cells = _code_cells()
+    owners = [i for i, src in enumerate(cells) if "TUNNEL" in src]
+
+    assert owners, "no cell creates or stops the tunnel"
+    # A comment may mention the tunnel; only the cells that own it may use it.
     for index, src in enumerate(cells):
         if index in owners:
             continue
-        assert 'studio["tunnel"]' not in src, (
+        assert "TUNNEL" not in src, (
             f"cell {index} uses the tunnel handle; the render path must not depend on it")
 
 
@@ -172,7 +188,7 @@ def test_the_tunnel_can_be_stopped():
     """A quick tunnel outlives the tab; the notebook must offer a way to close it."""
     sources = "\n".join(_code_cells())
 
-    assert 'studio["tunnel"]' in sources and "terminate()" in sources, "no cell stops the tunnel"
+    assert "tunnel.terminate()" in sources, "no cell stops the tunnel"
 
 
 def test_a_previous_session_can_be_resumed():
