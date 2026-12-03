@@ -43,19 +43,23 @@ There is no port proxy, so the studio is reached through a tunnel you start your
 starts `cloudflared` against loopback and prints a public URL; run it only when you want the studio, because
 nothing else depends on it and the render path works without it.
 
-The tunnel rewrites `Host` to `127.0.0.1:8765` (`--http-host-header`), so the studio keeps Folivox's
-DNS-rebinding guard on; the token is still the only gate. Three things to hold onto:
+The tunnel forwards to loopback and records its public URL; the studio is started with `--public-url` that same
+address. This matters more than it looks. Folivox's CSRF guard refuses a request whose browser `Origin` is not
+the server's `Host` — and a page loads without an `Origin`, so **only the first upload fails** if the two are
+told apart. Rewriting `Host` at the tunnel appears to fix the guard and actually breaks every upload; passing the
+public URL is what makes `Origin` and `Host` agree, with the guard still on.
+
+Three things to hold onto:
 
 - **Set `STUDIO_VISITORS`.** Quick tunnels can now demand Cloudflare's email + one-time PIN, and
   `--allowed-mail` is what enables it. Without it, a quick tunnel asks *every* visitor for a PIN, which is worse
   than no lock at all. A visitor who reaches the studio still needs its token.
 - **The URL expires.** A quick tunnel dies when the 20-minute idle cap hits or the session ends, and then the
-  hostname stops resolving — the browser says the site cannot be reached. That is not a bug to work around:
-  run the **4c** cell again and use the URL it prints now. A render in progress does not depend on the tunnel.
-  A stable name needs a named Cloudflare tunnel (a domain) or `ssh -R` to a host you own; both are free,
-  neither is required.
+  hostname stops resolving — the browser says the site cannot be reached. Run the tunnel cell again, then stop
+  the studio and re-run it with the new URL. A render in progress does not depend on the tunnel. A stable name
+  needs a named Cloudflare tunnel (a domain) or `ssh -R` to a host you own; both are free, neither is required.
 
-Stop it with the **4d** cell when you are done: closing the browser tab does not stop the tunnel.
+Stop it with the stop cell when you are done: closing the browser tab does not stop the tunnel.
 
 The foreground render cell still works and is the fallback when no tunnel is open. Kaggle saves `/kaggle/working`
 with the version, so a render started there survives the session.

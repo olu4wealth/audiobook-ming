@@ -116,25 +116,42 @@ def test_the_studio_starts_on_both_platforms_but_only_colab_relaxes_the_host_gua
 def test_the_tunnel_is_on_demand_and_safe():
     """ADR 0004 allows a tunnel, under constraints that this pins.
 
-    It must be its own cell (never part of the top-to-bottom run), it must forward to loopback, and it must
-    rewrite `Host` so Folivox's DNS-rebinding guard stays on. It must also offer Cloudflare's email gate: a
-    quick tunnel that asks every visitor for a PIN is the failure mode we are guarding against.
+    It is its own cell (never part of the top-to-bottom run), it forwards to loopback, and it offers
+    Cloudflare's email gate. It must NOT rewrite `Host`: the studio's CSRF guard compares the browser's Origin
+    with Host, and a rewrite makes every upload after the page load a cross-site request.
     """
     text = NB.read_text(encoding="utf-8").lower()
 
     assert "cloudflared" in text, "the tunnel cell is how Kaggle reaches the studio"
-    assert "--http-host-header" in text, (
-        "without the Host rewrite the studio refuses the tunnel's Host header")
     assert "127.0.0.1" in text, "the tunnel must forward to loopback, not to a public interface"
     assert "--allowed-mail" in text, "a published tunnel URL needs a visitor gate Cloudflare understands"
+    assert "--http-host-header" not in text, (
+        "rewriting Host makes Origin and Host disagree, and the studio refuses every upload as cross-site")
+
+
+def test_the_studio_is_told_the_tunnels_address():
+    """The fix for that refusal: the studio accepts the public name, so Origin and Host agree.
+
+    The tunnel must be created before the studio, because the studio is started with the URL it printed.
+    """
+    cells = _code_cells()
+    tunnel = next(i for i, src in enumerate(cells) if "cloudflared" in src)
+    studio = next(i for i, src in enumerate(cells) if "folivox_ming.serve" in src)
+
+    assert tunnel < studio, "the tunnel prints the URL the studio must be started with"
+    assert "PUBLIC_URL = url" in cells[tunnel], "the tunnel cell must record the URL for the studio cell"
+    assert "--public-url" in cells[studio], "the studio must be told the address the browser will use"
 
 
 def test_the_tunnel_cell_says_the_url_expires():
-    """A quick tunnel dies with the session; a reader who reuses an old URL gets 'site cannot be reached'."""
-    cell = next(src for src in _code_cells() if "cloudflared" in src)
+    """A quick tunnel dies with the session; a reader who reuses an old URL gets 'site cannot be reached'.
 
-    assert "dies with the session" in cell or "session ends" in cell, (
-        "the cell must not read as though the URL is durable")
+    The markdown cell carries the warning, because that is what a reader sees before running anything.
+    """
+    text = NB.read_text(encoding="utf-8")
+
+    assert "dies when the session idles" in text or "dies with the session" in text, (
+        "the notebook must not read as though the tunnel URL is durable")
 
 
 def test_the_tunnel_is_never_part_of_the_render_path():

@@ -36,9 +36,10 @@ studio parity, and it would still need the CLI widened underneath it.
    real port so Folivox's DNS-rebinding guard stays **on** (it is disabled by `port=None`, which Colab's proxy
    path needs). Colab therefore passes `--host 0.0.0.0 --notebook-proxy` explicitly at the one call site that
    needs it.
-4. **A tunnel must present a loopback `Host`.** A forwarding tunnel carries the public hostname in `Host`, which
-   the guard refuses. The tunnel is started with `--http-host-header 127.0.0.1:<port>` so the header is rewritten
-   to a value we chose, rather than by widening `FOLIVOX_UI_ALLOWED_HOSTS` to accept whatever arrives.
+4. **The studio is told the tunnel's public URL; the tunnel does not rewrite `Host`.** A forwarding tunnel
+   carries the public hostname in `Host`, which the guard refuses — but rewriting it makes `Host` disagree with
+   the browser's `Origin`, and the CSRF guard then refuses every upload. `serve.py --public-url` puts Folivox in
+   network mode for that one hostname, so `Host` and `Origin` are the public name and both guards stay on.
 5. **The token remains the only gate, and the URL is a secret.** A quick tunnel is public to anyone holding the
    link; the studio's token check is unchanged. `--notebook-proxy` stays Colab-only: a tunnel presents a
    same-site `Origin`/`Host`, so the cross-site workaround is not needed and must not be used.
@@ -56,7 +57,11 @@ studio parity, and it would still need the CLI widened underneath it.
 - Ending a session does not close a tunnel already started — it stops when the cell stops it or the session
   ends. The notebook documents stopping it.
 - `tests/test_notebook.py` no longer forbids a tunnel. It now pins what makes one safe: the tunnel only in its
-  own cell, the `Host` rewrite present, `serve.py` bound to loopback by default, and the render path free of
-  any dependency on the tunnel.
+  own cell, the studio started with the tunnel's URL, `serve.py` bound to loopback by default, the absence of a
+  `Host` rewrite, and the render path free of any dependency on the tunnel.
+- **The `Host` rewrite was tried first and was wrong.** It satisfied the DNS-rebinding guard and broke the CSRF
+  guard: the page loaded and every upload was refused as cross-site, because `Origin` stayed the public name.
+  The lesson is that Folivox has two guards that read the same header, and satisfying one by rewriting it can
+  only be paid for by the other.
 - ADR 0003's reasoning about Kaggle remains true — there is still no port proxy — and is the reason this is a
   tunnel out, not a port in.

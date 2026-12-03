@@ -24,6 +24,7 @@ import argparse
 import os
 import re
 import sys
+import urllib.parse
 
 ENGINE = "ming"
 LOOPBACK = "127.0.0.1"
@@ -92,11 +93,29 @@ def build_parser() -> argparse.ArgumentParser:
                         help=f"interface to bind (default {LOOPBACK}: a tunnel forwards to it, and Folivox's "
                              f"Host-header guard stays on)")
     parser.add_argument("--port", type=int, default=8765, help="port to listen on (default 8765)")
+    parser.add_argument("--public-url", default=None,
+                        help="the address the browser will use, e.g. https://x.trycloudflare.com (needed when a "
+                             "tunnel forwards: the studio's CSRF guard refuses a browser Origin that is not its "
+                             "Host, and both must be the public name)")
     parser.add_argument("--notebook-proxy", action="store_true",
                         help="adapt to a notebook iframe (Colab): drop Origin/Sec-Fetch-Site and relax the "
                              "session cookie, and turn the Host-header guard off. Do not use it with a tunnel: "
                              "a tunnel is same-site and needs no workaround")
     return parser
+
+
+def allowed_hosts(public_url: str | None, port: int) -> set[str] | None:
+    """The Host values the studio will answer for, or None to keep Folivox's loopback default.
+
+    Folivox rewrites a tunnel's Host itself when the caller says `network`, and that mode refuses to start
+    without an owner-chosen token — which is what `ui_token` gives us.
+    """
+    if not public_url:
+        return None
+    host = urllib.parse.urlsplit(public_url).netloc
+    if not host:
+        raise ValueError(f"--public-url must be an absolute URL, got {public_url!r}")
+    return {host.lower(), f"localhost:{port}", f"127.0.0.1:{port}"}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -112,13 +131,20 @@ def main(argv: list[str] | None = None) -> int:
 
     token = ui_token()
     select_ming_by_default()
-    # port=None is Folivox's own switch to drop the Host-header check. Only a notebook proxy needs that: a
-    # tunnel presents a Host we chose, so the guard can stay on and still refuse anything else.
-    app = create_app(token=token, port=None if args.notebook_proxy else args.port)
+    hosts = allowed_hosts(args.public_url, args.port)
+    # port=None is Folivox's own switch to drop the Host-header guard, and network=True is its own way to
+    # accept a public name: it rewrites the Host header instead of the guard being switched off. Either way the
+    # CSRF guard compares the browser's Origin against the Host it just accepted, so a tunnel needs a real one.
+    app = create_app(token=token,
+                     port=None if args.notebook_proxy else args.port,
+                     network=bool(hosts),
+                     allowed_hosts=hosts)
     if args.notebook_proxy:
         app = NotebookProxy(app)
 
     print(f"Folivox studio on http://{args.host}:{args.port}/?token={token}", flush=True)
+    if args.public_url:
+        print(f"Open it at {args.public_url.rstrip('/')}/?token={token}", flush=True)
     print(f"token: {token}", flush=True)
     print("Put the token in the URL once; the browser keeps a cookie after that.", flush=True)
     uvicorn.run(app, host=args.host, port=args.port, log_level="warning")

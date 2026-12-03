@@ -10,6 +10,8 @@ from __future__ import annotations
 import asyncio
 import os
 
+import pytest
+
 from folivox_ming import serve
 from folivox_ming.serve import NotebookProxy
 
@@ -131,6 +133,40 @@ def test_the_host_guard_is_only_relaxed_for_a_notebook_proxy(monkeypatch):
 
     serve.main(["--notebook-proxy"])
     assert seen["port"] is None, "a notebook proxy needs the guard off"
+
+
+def test_a_public_url_puts_network_mode_in_front_of_the_studio():
+    """A tunnel makes the studio reachable, so the browser's Origin is its public name.
+
+    Folivox's CSRF guard refuses an Origin that is not the Host, and rewriting the Host instead breaks every
+    upload — which is exactly what happened. Network mode accepts the public name, so both agree.
+    """
+    seen = {}
+    import folivox.ui.app as ui_app
+
+    def fake_create_app(token=None, port=None, network=False, allowed_hosts=None, **_ignored):
+        seen.update(token=token, port=port, network=network, allowed_hosts=allowed_hosts)
+        return lambda scope, receive, send: None
+
+    monkeypatch_import = __import__("sys").modules
+    ui_app_before = ui_app.create_app
+    ui_app.create_app = fake_create_app
+    monkeypatch_import["uvicorn"] = type("U", (), {"run": staticmethod(lambda *a, **k: None)})
+    try:
+        serve.main(["--public-url", "https://abc.trycloudflare.com"])
+    finally:
+        ui_app.create_app = ui_app_before
+
+    assert seen["network"] is True, "a public name needs network mode, or the Host guard refuses it"
+    assert seen["allowed_hosts"] and "abc.trycloudflare.com" in seen["allowed_hosts"]
+    assert seen["port"] == 8765, "the Host guard must stay on"
+
+
+def test_the_allowed_hosts_require_an_absolute_url():
+    assert serve.allowed_hosts(None, 8765) is None, "no public URL means Folivox's loopback default"
+    assert "abc.trycloudflare.com" in serve.allowed_hosts("https://abc.trycloudflare.com/", 8765)
+    with pytest.raises(ValueError, match="absolute URL"):
+        serve.allowed_hosts("abc.trycloudflare.com", 8765)
 
 
 def test_a_non_http_scope_passes_through():
