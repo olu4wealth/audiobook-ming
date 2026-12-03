@@ -117,8 +117,8 @@ def test_the_tunnel_is_on_demand_and_safe():
     """ADR 0004 allows a tunnel, under constraints that this pins.
 
     It must be its own cell (never part of the top-to-bottom run), it must forward to loopback, and it must
-    rewrite `Host` so Folivox's DNS-rebinding guard stays on. A quick tunnel URL is a secret and the notebook
-    must say so.
+    rewrite `Host` so Folivox's DNS-rebinding guard stays on. It must also offer Cloudflare's email gate: a
+    quick tunnel that asks every visitor for a PIN is the failure mode we are guarding against.
     """
     text = NB.read_text(encoding="utf-8").lower()
 
@@ -126,7 +126,15 @@ def test_the_tunnel_is_on_demand_and_safe():
     assert "--http-host-header" in text, (
         "without the Host rewrite the studio refuses the tunnel's Host header")
     assert "127.0.0.1" in text, "the tunnel must forward to loopback, not to a public interface"
-    assert "secret" in text, "the tunnel URL is public to anyone holding it; the notebook must say so"
+    assert "--allowed-mail" in text, "a published tunnel URL needs a visitor gate Cloudflare understands"
+
+
+def test_the_tunnel_cell_says_the_url_expires():
+    """A quick tunnel dies with the session; a reader who reuses an old URL gets 'site cannot be reached'."""
+    cell = next(src for src in _code_cells() if "cloudflared" in src)
+
+    assert "dies with the session" in cell or "session ends" in cell, (
+        "the cell must not read as though the URL is durable")
 
 
 def test_the_tunnel_is_never_part_of_the_render_path():

@@ -44,13 +44,16 @@ starts `cloudflared` against loopback and prints a public URL; run it only when 
 nothing else depends on it and the render path works without it.
 
 The tunnel rewrites `Host` to `127.0.0.1:8765` (`--http-host-header`), so the studio keeps Folivox's
-DNS-rebinding guard on; the token is still the only gate. Two things to hold onto:
+DNS-rebinding guard on; the token is still the only gate. Three things to hold onto:
 
-- **The URL is a secret.** A quick tunnel is public to anyone holding the link. Do not paste it anywhere, and do
-  not leave a session unattended.
-- **The link dies, the render does not.** The 20-minute idle cap and the session end both kill it; run the cell
-  again for a new URL. A stable name needs a named Cloudflare tunnel (a domain) or `ssh -R` to a host you own —
-  both free, neither required.
+- **Set `STUDIO_VISITORS`.** Quick tunnels can now demand Cloudflare's email + one-time PIN, and
+  `--allowed-mail` is what enables it. Without it, a quick tunnel asks *every* visitor for a PIN, which is worse
+  than no lock at all. A visitor who reaches the studio still needs its token.
+- **The URL expires.** A quick tunnel dies when the 20-minute idle cap hits or the session ends, and then the
+  hostname stops resolving — the browser says the site cannot be reached. That is not a bug to work around:
+  run the **4c** cell again and use the URL it prints now. A render in progress does not depend on the tunnel.
+  A stable name needs a named Cloudflare tunnel (a domain) or `ssh -R` to a host you own; both are free,
+  neither is required.
 
 Stop it with the **4d** cell when you are done: closing the browser tab does not stop the tunnel.
 
