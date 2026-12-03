@@ -168,6 +168,18 @@ def test_the_tunnel_cell_says_the_url_expires():
         "the notebook must not read as though the tunnel URL is durable")
 
 
+def test_a_failed_tunnel_says_why():
+    """`no tunnel URL appeared` sent the reader looking for output the cell never showed.
+
+    cloudflared knows why it failed and nothing else does, so its output and exit code must be in the error.
+    """
+    cell = next(src for src in _code_cells() if "cloudflared" in src)
+
+    assert "exit code" in cell, "the failure must report how cloudflared ended"
+    assert "output:" in cell, "the failure must show what cloudflared printed"
+    assert "Internet: on" in cell, "the common cause on Kaggle is internet being off; name it"
+
+
 def test_the_tunnel_cell_owns_its_process():
     """A branch-local `tunnel = subprocess.Popen(...)` was unreachable from the stop cell and leaked on re-run.
 
