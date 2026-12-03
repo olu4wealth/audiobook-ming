@@ -56,6 +56,27 @@ def test_the_workflow_pushes_without_executing_by_default():
     assert "secrets.KAGGLE_API_TOKEN" in text, "the push needs the Kaggle token from repository secrets"
 
 
+def test_a_notebook_change_is_pushed_without_anyone_remembering():
+    """Kaggle keeps its own copy, so a notebook change that is never pushed leaves it serving an older one.
+
+    That is not hypothetical: the package moved on for two days and Kaggle stayed at an older version, because
+    the workflow only ran by hand or on a release. A push must carry a notebook change over.
+    """
+    text = WORKFLOW.read_text(encoding="utf-8")
+
+    assert "push:" in text, "a notebook change must not wait for someone to dispatch the workflow"
+    assert re.search(r"branches:\s*\[main\]", text), "only main publishes"
+    assert "notebooks/**" in text, "the notebook itself must trigger the push"
+
+
+def test_the_workflow_does_not_push_for_unrelated_commits():
+    """Every push spends a Kaggle version; a change to the engine does not make the notebook stale."""
+    text = WORKFLOW.read_text(encoding="utf-8")
+
+    assert re.search(r"paths:\s*\n(\s*-\s*\"[^\"]+\"\n)+", text), "the push trigger must be path-filtered"
+    assert "src/**" not in text, "source changes alone do not need a new Kaggle version"
+
+
 def test_the_workflow_skips_cleanly_without_credentials():
     """A fork has no secrets; a red job there teaches the wrong lesson."""
     text = WORKFLOW.read_text(encoding="utf-8")

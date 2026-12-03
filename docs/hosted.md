@@ -80,15 +80,21 @@ unless you dispatch it with `run: true`.
 `kernel-metadata.json` at the repository root names the kernel, points `code_file` at the notebook, and sets
 the T4 shape and internet. `.github/workflows/kaggle.yml` pushes it:
 
-- triggers on `workflow_dispatch` and on a published release;
+- triggers on a push to `main` that touches the notebook or `kernel-metadata.json`, on `workflow_dispatch`,
+  and on a published release. A notebook change that is never re-pushed leaves Kaggle serving an older copy —
+  that is not hypothetical, it happened while the package moved on for two days;
 - skips cleanly when the repository has no Kaggle credentials, so a fork is not red;
 - pushes with `--no-run` unless the dispatch input `run` is true.
 
 Add `KAGGLE_USERNAME` (`femiaboderin`) and `KAGGLE_KEY` — or `KAGGLE_API_TOKEN` — as repository secrets. The
 first successful push creates the notebook; until then the link above 404s.
 
-Pushing re-runs nothing, so a change to the notebook reaches Kaggle only when the workflow is dispatched again.
-The Kaggle copy does not flow back to git.
+Pushing re-runs nothing: it saves a new version of the code, which is what a viewer opens.
+
+**The Kaggle copy does not flow back to git.** It saves versions and past sessions there, so editing the
+notebook on kaggle.com changes Kaggle's copy and not this repository. The rule that follows: edit here, push,
+and let the workflow replace Kaggle's copy — an edit made only in the browser is overwritten by the next push
+and is invisible to everyone who reads the repository.
 
 ## Importing by hand
 

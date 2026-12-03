@@ -4,7 +4,9 @@ name: Kaggle kernel
 # runs on their own account and quota; this account is only spent when `run` is true.
 #
 # The default is `--no-run`: a public version that never executed cannot leak a token or a rendered Output,
-# and costs no GPU minutes. Trigger it by hand, or on a release.
+# and costs no GPU minutes. It runs on a push that touches the notebook, by hand, or on a release — a kernel
+# that is not re-pushed quietly keeps serving an older notebook, which is exactly what happened before this
+# trigger existed.
 
 on:
   workflow_dispatch:
@@ -15,6 +17,14 @@ on:
         default: false
   release:
     types: [published]
+  push:
+    branches: [main]
+    # Only the notebook itself. A push that does not change it cannot make Kaggle's copy stale, so there is
+    # no reason to spend a version on it.
+    paths:
+      - "notebooks/**"
+      - "kernel-metadata.json"
+      - ".github/workflows/kaggle.yml"
 
 jobs:
   push:
