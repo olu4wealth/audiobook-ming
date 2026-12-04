@@ -19,9 +19,15 @@ does not have.
 
 ## The render panel (the default)
 
-`folivox_ming.widgets.studio(ROOT)` draws a form in the cell: Book, Narrator, Chapters, MP3 or one M4B, QA,
-reading speed, a 30-second preview, progress, and the finished audio played inline. It runs in the kernel, so
-none of the studio's hosted-host problems exist — there is no port to tunnel, no token, and no URL to expire.
+`folivox_ming.widgets.studio(ROOT)` — or the notebook cell that inlines it — draws a form in the page: an
+**Upload a Book** button, the Narrator, Chapters, MP3 or one M4B, QA, reading speed, a 30-second preview,
+progress, and the finished audio. Uploaded Books land in `books/` under the session root, and the dropdown beside
+the button lists everything already there. It runs in the kernel, so none of the studio's hosted-host problems
+exist — there is no port to tunnel, no token, and no URL to expire.
+
+`folivox_ming.widgets` holds the tested core of that panel — Book discovery, the Chapter range spec, the command
+it builds, and a streaming subprocess handle — because a notebook cannot import a package the kernel does not
+have, and the cell inlines the same code.
 
 It is deliberately smaller than the studio: no span editor, no LLM cast analysis, no flagged-take review. For
 those, use the studio in section 5.

@@ -129,6 +129,46 @@ def test_the_tunnel_is_on_demand_and_safe():
         "rewriting Host makes Origin and Host disagree, and the studio refuses every upload as cross-site")
 
 
+def test_the_book_control_is_an_upload_button():
+    """A dropdown of files that happen to be on disk is not a way to start; an upload button is.
+
+    The dropdown stays underneath, for a Book already there (a restored session, a re-render).
+    """
+    cell = next(src for src in _code_cells() if "Render an audiobook" in src)
+
+    assert "FileUpload" in cell, "the Book must be uploadable from the panel"
+    assert "save_upload" in cell, "the upload has to be written to disk and selected"
+    assert "uploader" in cell
+    assert "book = w.Dropdown" in cell, "the dropdown is the fallback for a Book already on disk"
+
+
+def test_the_upload_uses_the_real_fileupload_shape():
+    """In ipywidgets 8, `value` is a list of {name, size, content} and `accept` is a comma string.
+
+    Both were wrong first time: `accept` as a tuple raises TraitError on construction, and `value.items()`
+    does not exist. This pins the shape against the installed widget, not against memory.
+    """
+    pytest.importorskip("ipywidgets")
+    import ipywidgets as widgets
+
+    cell = next(src for src in _code_cells() if "Render an audiobook" in src)
+
+    assert 'accept=",".join(BOOKS)' in cell, (
+        "accept is an HTML accept string; a tuple raises TraitError")
+    assert ".items()" not in cell, "value is a list, not a mapping"
+    # The saved file must come from the upload's bytes and be reported with its size, whatever the quoting.
+    assert "write_bytes" in cell, "the uploaded bytes have to reach disk"
+    assert "1e6" in cell, "the upload reports its size"
+
+    # And the widget really does behave that way: a tuple raises at construction, and value is a sequence.
+    upload = widgets.FileUpload(accept=".epub,.txt")
+    assert isinstance(upload.value, tuple), "the value is a sequence, which is why .items() was wrong"
+    from traitlets import TraitError
+
+    with pytest.raises(TraitError):
+        widgets.FileUpload(accept=(".epub",))
+
+
 def test_the_panel_is_offered_before_the_studio():
     """Section 4 is the panel: it needs no server, so nothing about it can expire. The studio is the
     alternative, for what the panel does not do."""
@@ -179,12 +219,24 @@ def test_the_panel_offers_the_same_choices_as_the_cli():
     assert '"--mp3"' in cell and '"--no-qa"' in cell
 
 
-def test_the_upload_cell_says_where_books_go():
-    """The panel finds Books on disk; the upload step has to leave them somewhere it looks."""
-    sources = "\n".join(_code_cells())
+def test_uploading_is_part_of_the_panel_not_a_separate_cell():
+    """A separate upload cell made the reader do the wiring; the panel now owns it.
 
-    assert "rescan" in sources.lower(), "the panel has a Rescan button; the upload cell should point at it"
-    assert "file browser" in sources.lower() or "upload()" in sources, "Kaggle and Colab differ here"
+    `colab_files` still appears for *downloading* finished audio, which is a different job.
+    """
+    cells = _code_cells()
+
+    assert any("FileUpload" in src for src in cells), "uploading lives in the panel"
+    for src in cells:
+        assert not ("colab_files" in src and ".upload()" in src), (
+            "the panel's Upload button replaced the old Colab upload cell")
+
+
+def test_the_upload_section_says_where_books_go():
+    text = NB.read_text(encoding="utf-8")
+
+    assert "books/" in text, "the section must say where an uploaded Book lands"
+    assert "Rescan" in text or "dropdown" in text, "and that existing Books are still offered"
 
 
 def test_one_cell_starts_the_tunnel_and_the_studio():
