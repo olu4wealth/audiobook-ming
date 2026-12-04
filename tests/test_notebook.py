@@ -263,6 +263,40 @@ def test_the_panel_shows_a_progress_bar_fed_by_the_cli():
     assert pattern.search(line), f"the panel's pattern does not match {line!r}"
 
 
+def test_a_finished_render_is_handed_over_where_the_host_allows():
+    """Colab can push a file into the browser's downloads; Kaggle cannot, so it says where the file is.
+
+    Either way the audiobook is on disk first: delivery is a convenience, never the result.
+    """
+    cell = next(src for src in _code_cells() if "Render an audiobook" in src)
+
+    assert "def deliver(" in cell, "one place decides how a finished render is handed over"
+    assert "colab_files.download" in cell, "Colab can download automatically"
+    assert "Output tab" in cell, "Kaggle's only way out is the Output tab; say so"
+    assert "MB" in cell, "a size is what makes the file findable"
+
+
+def test_delivery_is_not_conditional_on_a_download_succeeding():
+    """`download` may be blocked; the file must still be reported, and a missing file reported as missing."""
+    cell = next(src for src in _code_cells() if "Render an audiobook" in src)
+
+    assert "not there" in cell, "a missing output must say so rather than silently do nothing"
+    assert "exists()" in cell
+
+
+def test_a_kgout_cell_exists_and_is_off_by_default():
+    """Automatic Drive sync needs a one-time OAuth setup, so it must be opt-in and cost nothing if skipped.
+
+    It must also not sync the Takes: `book.folivox/audio/` is hundreds of MB of intermediate audio.
+    """
+    cell = next(src for src in _code_cells() if "kgout" in src)
+
+    assert 'KGOUT_FOLDER_ID = ""' in cell, "unset by default"
+    assert "if KGOUT_FOLDER_ID and KGOUT_TOKEN" in cell, "skipped unless configured"
+    assert "*.folivox/**" in cell, "the Takes must never be uploaded"
+    assert ".start()" in cell, "the sync has to outlive the render, not a `with` block"
+
+
 def test_one_cell_starts_the_tunnel_and_the_studio():
     """They belong together: a tunnel without a studio, or a studio started with an expired URL, is a studio
     that looks healthy and cannot be reached. One cell starts both, tunnel first, in that order."""

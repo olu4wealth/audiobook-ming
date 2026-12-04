@@ -32,6 +32,17 @@ have, and the cell inlines the same code.
 It is deliberately smaller than the studio: no span editor, no LLM cast analysis, no flagged-take review. For
 those, use the studio in section 5.
 
+### Getting the finished audiobook out
+
+- **Colab** downloads it automatically when the render finishes — `google.colab.files.download`, no clicking.
+- **Kaggle** cannot: `/kaggle/working` is reachable only through the Output tab, and only once a version is
+  committed. The panel therefore prints the file's path and size, which is what makes it findable.
+- **Want it pushed while it renders?** The optional kgout cell syncs new files under the session root to a
+  Google Drive folder. It is opt-in (a one-time Google Cloud OAuth setup, a token uploaded as a private Kaggle
+  dataset) and it is configured to skip the Takes: `book.folivox/audio/` is hundreds of megabytes of
+  intermediate audio, and Drive uploads flatten paths into filenames. See
+  [kgout](https://github.com/vybhav72954/kgout).
+
 ## The studio (through a tunnel, for what the panel does not do)
 
 **Colab.** Its port proxy is the way in. The studio runs with `--notebook-proxy`, because the panel is
