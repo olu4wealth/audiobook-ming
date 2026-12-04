@@ -168,7 +168,22 @@ def test_the_tunnel_cell_says_the_url_expires():
         "the notebook must not read as though the tunnel URL is durable")
 
 
-def test_the_tunnel_falls_back_to_http2():
+def test_the_studio_writes_to_a_file_not_an_undrained_pipe():
+    """A render prints progress for hours; a pipe nobody drains fills, then blocks the server mid-render.
+
+    The browser's "the server stopped responding mid-job" is a client-side guess at exactly that symptom. The
+    studio's output goes to a file, which also makes the guess checkable after the fact.
+    """
+    cell = next(src for src in _code_cells() if "def start_studio" in src)
+    studio_fn = cell[cell.index("def start_studio"):]
+    studio_fn = studio_fn[:studio_fn.index("\n\n\n")] if "\n\n\n" in studio_fn else studio_fn
+
+    assert "studio.log" in cell, "the studio's output must land in a file"
+    assert "stdout=log" in studio_fn, "the studio must write to the log file handle"
+    assert "stdout=subprocess.PIPE" not in studio_fn, "an undrained pipe deadlocks a long render"
+
+
+def test_a_failed_tunnel_says_why():
     """QUIC is UDP. A host that drops UDP leaves cloudflared alive with no URL, which is silent; HTTP/2 is TCP.
 
     Both are tried, and the failure carries both attempts' output.

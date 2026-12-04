@@ -61,10 +61,22 @@ Three things to hold onto:
 
 Stop it with the stop cell when you are done: closing the browser tab does not stop the tunnel.
 
-The foreground render cell still works and is the fallback when no tunnel is open. Kaggle saves `/kaggle/working`
-with the version, so a render started there survives the session.
+## When the studio says the server crashed
 
-Kaggle limits that matter:
+That message — *"the server stopped responding mid-job"* — is not a diagnosis. The page emits it when two
+polling requests in a row fail, whatever the reason. Three things to check, in this order:
+
+1. **`studio.log`** in the session root (`/kaggle/working/studio.log`). The studio writes its output there, so a
+   real crash is recorded instead of guessed at.
+2. **`<work>/render-process.log`.** Folivox runs the render in a child process and writes its output here. If the
+   child died — CUDA, out of memory — this file says so, and the studio survives to report its exit code.
+3. **The render was cut off at the session limit.** A Kaggle session is interrupted on the 20-minute idle timer
+   unless something keeps it busy, and the render's progress does not count as your activity. Keep the browser
+   tab polling while a long render runs.
+
+Progress is never lost to this: the Takes are on disk, and pressing Render again resumes from them.
+
+## Kaggle limits that matter
 
 | Limit | Value |
 |---|---|
@@ -77,6 +89,9 @@ Kaggle limits that matter:
 To resume across sessions, attach a previous version's Output as input (it mounts read-only under
 `/kaggle/input/<slug>`), then run the restore cell. It copies the Takes onto the writable disk; the render then
 skips what it already has. Change `PREVIOUS_OUTPUT` in that cell if you attached the Output under another name.
+
+The foreground render cell still works and is the fallback when no tunnel is open. Kaggle saves
+`/kaggle/working` with the version, so a render started there survives the session.
 
 The published version is **code only** (`--no-run`). Viewers open it and run their own copy on their own
 quota. Executing a public version would publish the session's logs and Output; the workflow does not do that
