@@ -29,6 +29,48 @@ def stub_render(monkeypatch):
     return calls
 
 
+def test_progress_is_reported_without_a_stage_line_for_every_fragment():
+    """A render used to print a few stage lines and then go silent: `plan` and `chunk_done` were never
+    implemented, and the per-Fragment progress lives only there."""
+    import io
+
+    from folivox_ming.cli import ConsoleEvents
+
+    stream = io.StringIO()
+    events = ConsoleEvents(stream=stream, every=2)
+    events.plan(total_chars=1000, done_chars=0, total_chunks=5, pending_chunks=5)
+    for _ in range(5):
+        events.chunk_done(chunk=None, take=None, attempts=[])
+
+    said = stream.getvalue().splitlines()
+    assert "5 of 5 Fragments to synthesize" in said[0]
+    assert "2/5 Fragments (40%)" in said, "every N Fragments must report"
+    assert "5/5 Fragments (100%)" in said, "the last one must always report"
+
+
+def test_a_second_run_says_how_much_is_already_done():
+    """A resumed render should say so: hours of work already on disk looks like nothing otherwise."""
+    import io
+
+    from folivox_ming.cli import ConsoleEvents
+
+    stream = io.StringIO()
+    ConsoleEvents(stream=stream).plan(total_chars=1000, done_chars=400, total_chunks=10, pending_chunks=6)
+
+    assert "40% already done" in stream.getvalue()
+
+
+def test_a_finished_chapter_is_announced():
+    import io
+
+    from folivox_ming.cli import ConsoleEvents
+
+    stream = io.StringIO()
+    ConsoleEvents(stream=stream).chapter_built(index=0, title="Opening", duration=90.0)
+
+    assert "Chapter 1 done: Opening (1.5 min)" in stream.getvalue()
+
+
 def _run(argv: list[str]) -> int:
     return cli.main(argv)
 

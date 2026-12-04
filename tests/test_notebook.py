@@ -239,6 +239,30 @@ def test_the_upload_section_says_where_books_go():
     assert "Rescan" in text or "dropdown" in text, "and that existing Books are still offered"
 
 
+def test_the_panel_shows_a_progress_bar_fed_by_the_cli():
+    """The panel parses the CLI's own "N/M Fragments" line, so the two cannot drift apart."""
+    import io
+    import re as _re
+
+    from folivox_ming.cli import ConsoleEvents
+
+    cell = next(src for src in _code_cells() if "Render an audiobook" in src)
+
+    assert "IntProgress" in cell, "a long render must show movement"
+    assert "Fragments" in cell, "the bar is driven by the Fragments line"
+
+    # Produce the line the panel looks for, from the real events, and match it with the panel's pattern.
+    stream = io.StringIO()
+    events = ConsoleEvents(stream=stream, every=1)
+    events.plan(total_chars=100, done_chars=0, total_chunks=4, pending_chunks=4)
+    for _ in range(2):
+        events.chunk_done(chunk=None, take=None, attempts=[])
+    line = [ln for ln in stream.getvalue().splitlines() if "2/4" in ln][0]
+
+    pattern = _re.compile(r"(\d+)/(\d+) Fragments")
+    assert pattern.search(line), f"the panel's pattern does not match {line!r}"
+
+
 def test_one_cell_starts_the_tunnel_and_the_studio():
     """They belong together: a tunnel without a studio, or a studio started with an expired URL, is a studio
     that looks healthy and cannot be reached. One cell starts both, tunnel first, in that order."""

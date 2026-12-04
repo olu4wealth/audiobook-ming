@@ -26,13 +26,41 @@ ENGINE = "ming"
 
 
 class ConsoleEvents(Events):
-    """Folivox's progress, minus the styling: enough for a terminal run and for a log file."""
+    """Folivox's progress, minus the styling: enough for a terminal run, a log file and the notebook panel.
+
+    Every hook that carries progress is implemented. Leaving ``plan`` and ``chunk_done`` out is why a render used
+    to print a few stage lines and then go silent for hours: the per-Fragment progress lives in those two, and
+    nothing else reports it.
+    """
+
+    def __init__(self, stream=None, every: int = 10) -> None:
+        self.stream = stream or sys.stderr
+        self.every = every          # report every N Fragments; one line each would drown the log
+        self.total = 0
+        self.done = 0
+
+    def _say(self, message: str) -> None:
+        print(message, file=self.stream, flush=True)
 
     def stage(self, stage: str, message: str) -> None:
-        print(message, file=sys.stderr, flush=True)
+        self._say(message)
 
     def warning(self, message: str) -> None:
-        print(f"warning: {message}", file=sys.stderr, flush=True)
+        self._say(f"warning: {message}")
+
+    def plan(self, total_chars: int, done_chars: int, total_chunks: int, pending_chunks: int) -> None:
+        self.total, self.done = total_chunks, max(0, total_chunks - pending_chunks)
+        self._say(f"{pending_chunks} of {total_chunks} Fragments to synthesize"
+                  + (f" ({done_chars * 100 // total_chars}% already done)" if total_chars else ""))
+
+    def chunk_done(self, chunk, take, attempts) -> None:
+        self.done += 1
+        if self.done % self.every == 0 or self.done == self.total:
+            share = f" ({self.done * 100 // self.total}%)" if self.total else ""
+            self._say(f"{self.done}/{self.total} Fragments{share}")
+
+    def chapter_built(self, index: int, title: str, duration: float) -> None:
+        self._say(f"Chapter {index + 1} done: {title} ({duration / 60:.1f} min)")
 
 
 def build_parser() -> argparse.ArgumentParser:
