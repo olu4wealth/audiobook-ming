@@ -11,6 +11,7 @@ field, so a terminal user is not sent to the studio for something the host can a
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -47,6 +48,14 @@ def build_parser() -> argparse.ArgumentParser:
     _quality_flags(cmd)
     _meta_flags(cmd)
     _text_flags(cmd)
+
+    # For the notebook panel, which runs in the kernel and must ask this environment rather than import it.
+    speak = subcommands.add_parser("inspect", help="print a Book's Chapters as JSON, for a UI to choose from")
+    speak.add_argument("book", type=Path, help="the Book to read")
+    speak.add_argument("--depth", type=int, default=2, help="how deep to split into Chapters (default 2)")
+
+    cast = subcommands.add_parser("voices", help="print the Narrator catalog as JSON")
+    cast.add_argument("--json", action="store_true", help="accepted for symmetry; output is always JSON")
     return parser
 
 
@@ -115,6 +124,10 @@ def _text_flags(cmd: argparse.ArgumentParser) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.command == "inspect":
+        return _inspect(args)
+    if args.command == "voices":
+        return _voices()
     events = ConsoleEvents()
     try:
         # Fail before rendering; Assembly validates again and emits the out-of-range warning once, at the point
@@ -125,6 +138,32 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     print(path)
+    return 0
+
+
+def _inspect(args: argparse.Namespace) -> int:
+    """A Book's title, language and Chapters, as JSON: what a UI needs to offer a choice."""
+    try:
+        book = read_book(args.book)
+    except (ValueError, OSError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    chapters = book.chapters(args.depth)
+    print(json.dumps({
+        "title": book.title or args.book.stem,
+        "lang": book.lang,
+        "authors": list(getattr(book, "authors", []) or []),
+        "chapters": [{"index": i, "title": c.title or f"Chapter {i + 1}"} for i, c in enumerate(chapters)],
+    }, ensure_ascii=False))
+    return 0
+
+
+def _voices() -> int:
+    """The Narrator catalog, as JSON, so the kernel never has to import Folivox to list it."""
+    from folivox import voices
+
+    print(json.dumps([{"id": v.id, "name": v.name, "lang": v.lang} for v in voices.all_voices()],
+                     ensure_ascii=False))
     return 0
 
 

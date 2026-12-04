@@ -133,7 +133,7 @@ def test_the_panel_is_offered_before_the_studio():
     """Section 4 is the panel: it needs no server, so nothing about it can expire. The studio is the
     alternative, for what the panel does not do."""
     cells = _code_cells()
-    panel = next((i for i, src in enumerate(cells) if "folivox_ming.widgets" in src), None)
+    panel = next((i for i, src in enumerate(cells) if "Render an audiobook" in src), None)
     studio = next((i for i, src in enumerate(cells) if "folivox_ming.serve" in src), None)
 
     assert panel is not None, "the notebook no longer offers the in-notebook panel"
@@ -141,12 +141,42 @@ def test_the_panel_is_offered_before_the_studio():
     assert panel < studio, "the panel comes first; the tunnel is the fallback path"
 
 
-def test_the_panel_cell_needs_no_tunnel_token_or_url():
-    cell = next(src for src in _code_cells() if "folivox_ming.widgets" in src)
+def test_the_panel_cell_imports_nothing_from_this_package():
+    """The kernel's Python is not the Engine environment: `from folivox_ming.widgets import studio` failed with
+    ModuleNotFoundError. The panel drives `python -m folivox_ming` instead, and imports only ipywidgets."""
+    cell = next(src for src in _code_cells() if "Render an audiobook" in src)
+    tree = ast.parse(_as_python(cell))
 
-    assert "studio(" in cell, "the cell must actually display the panel"
+    imported = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            imported |= {a.name.split(".")[0] for a in node.names}
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            imported.add(node.module.split(".")[0])
+
+    assert "folivox_ming" not in imported, "the kernel cannot import this package"
+    assert "folivox" not in imported, "the kernel cannot import Folivox either"
+    assert "ipywidgets" in imported, "the panel is drawn with widgets"
+
+
+def test_the_panel_asks_the_engine_interpreter():
+    """Every question — Books, Chapters, voices, the render — goes through the venv, as the rest of the notebook
+    does, because that is where Folivox is installed."""
+    cell = next(src for src in _code_cells() if "Render an audiobook" in src)
+
+    assert "PY" in cell, "the panel must use the Engine interpreter"
+    assert '"folivox_ming"' in cell and "subprocess" in cell, "it calls the CLI as a subprocess"
     assert "token" not in cell.lower(), "the panel has no token: that is the point"
     assert "cloudflared" not in cell, "no tunnel"
+
+
+def test_the_panel_offers_the_same_choices_as_the_cli():
+    """A control that does not reach the command would be a lie, so the panel's flags are the CLI's."""
+    cell = next(src for src in _code_cells() if "Render an audiobook" in src)
+
+    for flag in ("--voice", "--depth", "--chapters", "--speed", "--qa-level", "--preview"):
+        assert flag in cell, f"the panel cannot set {flag}"
+    assert '"--mp3"' in cell and '"--no-qa"' in cell
 
 
 def test_the_upload_cell_says_where_books_go():
