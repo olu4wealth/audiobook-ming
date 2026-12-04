@@ -129,6 +129,34 @@ def test_the_tunnel_is_on_demand_and_safe():
         "rewriting Host makes Origin and Host disagree, and the studio refuses every upload as cross-site")
 
 
+def test_the_panel_is_offered_before_the_studio():
+    """Section 4 is the panel: it needs no server, so nothing about it can expire. The studio is the
+    alternative, for what the panel does not do."""
+    cells = _code_cells()
+    panel = next((i for i, src in enumerate(cells) if "folivox_ming.widgets" in src), None)
+    studio = next((i for i, src in enumerate(cells) if "folivox_ming.serve" in src), None)
+
+    assert panel is not None, "the notebook no longer offers the in-notebook panel"
+    assert studio is not None, "the studio path must stay: it is what has the span editor"
+    assert panel < studio, "the panel comes first; the tunnel is the fallback path"
+
+
+def test_the_panel_cell_needs_no_tunnel_token_or_url():
+    cell = next(src for src in _code_cells() if "folivox_ming.widgets" in src)
+
+    assert "studio(" in cell, "the cell must actually display the panel"
+    assert "token" not in cell.lower(), "the panel has no token: that is the point"
+    assert "cloudflared" not in cell, "no tunnel"
+
+
+def test_the_upload_cell_says_where_books_go():
+    """The panel finds Books on disk; the upload step has to leave them somewhere it looks."""
+    sources = "\n".join(_code_cells())
+
+    assert "rescan" in sources.lower(), "the panel has a Rescan button; the upload cell should point at it"
+    assert "file browser" in sources.lower() or "upload()" in sources, "Kaggle and Colab differ here"
+
+
 def test_one_cell_starts_the_tunnel_and_the_studio():
     """They belong together: a tunnel without a studio, or a studio started with an expired URL, is a studio
     that looks healthy and cannot be reached. One cell starts both, tunnel first, in that order."""

@@ -13,35 +13,44 @@ Both give a free T4. Neither tracks the repository after it opens: the copy you 
 
 ## Colab
 
-Run the cells top to bottom. The studio starts in a background child process and opens in a panel; the
-token goes in the URL. You can download a finished chapter while the rest of the book renders.
+Run the cells top to bottom. **Section 4 draws the render panel inside the notebook** — no server, no tunnel,
+nothing that expires — and that is the same on both platforms. Section 5 is the studio, for the editor the panel
+does not have.
 
-The studio binds loopback by default. Colab is the one host that needs otherwise, so its cell asks for
-`--host 0.0.0.0 --notebook-proxy` explicitly; the other platforms leave Folivox's `Host` guard on.
+## The render panel (the default)
 
-The panel is cross-site to `colab.google`, so the studio runs with `--notebook-proxy`: that drops the
-`Origin`/`Sec-Fetch-Site` headers Colab's iframe adds and makes Folivox's session cookie cross-site capable
-(`SameSite=None; Secure`). The token still guards every API call. The adapter is off by default because it
-weakens Folivox's CSRF protection; it is for a trusted notebook proxy only.
+`folivox_ming.widgets.studio(ROOT)` draws a form in the cell: Book, Narrator, Chapters, MP3 or one M4B, QA,
+reading speed, a 30-second preview, progress, and the finished audio played inline. It runs in the kernel, so
+none of the studio's hosted-host problems exist — there is no port to tunnel, no token, and no URL to expire.
+
+It is deliberately smaller than the studio: no span editor, no LLM cast analysis, no flagged-take review. For
+those, use the studio in section 5.
+
+## The studio (through a tunnel, for what the panel does not do)
+
+**Colab.** Its port proxy is the way in. The studio runs with `--notebook-proxy`, because the panel is
+cross-site to `colab.google`: that drops the `Origin`/`Sec-Fetch-Site` headers Colab's iframe adds and makes
+Folivox's session cookie cross-site capable (`SameSite=None; Secure`). The token still guards every API call. The
+adapter is off by default because it weakens Folivox's CSRF protection; it is for a trusted notebook proxy only.
+The studio binds loopback everywhere except Colab, whose cell asks for `--host 0.0.0.0` explicitly.
 
 Folivox's studio lists engines from a hard-coded table, so Ming is not in step 3. `folivox_ming.serve` sets
 `FOLIVOX_TTS=ming` by default; Folivox's render prefers that for local engines, so the dropdown still reads
 CosyVoice 3 — leave it. Choosing a cloud engine there overrides it, because that request carries its own `tts`.
 
 To keep work across sessions, run the optional Drive cell. It copies `out/` and the work folder (the Takes and
-journal a CLI render resumes from) to `MyDrive/audiobooks`. A render started from the studio keeps its Takes
-beside the output folder you choose there, so choose `out/` and they fall under the same copy. The ~3 GB Engine
-environment is reinstalled instead — it is cheap to fetch and slow to keep on Drive. The restore cell copies
-the work folder back.
+journal a render resumes from) to `MyDrive/audiobooks`. The ~3 GB Engine environment is reinstalled instead — it
+is cheap to fetch and slow to keep on Drive. The restore cell copies the work folder back.
 
-The studio listens on `0.0.0.0` with Folivox's Host check disabled, because that is the only way the port proxy
-reaches it. Access still needs the token; treat the URL as a secret and do not leave a session unattended.
+The studio listens on `0.0.0.0` on Colab with Folivox's Host check disabled, because that is the only way the
+port proxy reaches it. Access still needs the token; treat the URL as a secret and do not leave a session
+unattended.
 
 ## Kaggle
 
-There is no port proxy, so the studio is reached through a tunnel you start yourself — the **4c** cell. It
-starts `cloudflared` against loopback and prints a public URL; run it only when you want the studio, because
-nothing else depends on it and the render path works without it.
+There is no port proxy, so the studio is reached through a tunnel you start yourself — section 5. It starts
+`cloudflared` against loopback and prints a public URL; run it only when you want the studio, because nothing
+else depends on it. **Section 4 is the panel and needs none of this.**
 
 The tunnel forwards to loopback and records its public URL; the studio is started with `--public-url` that same
 address. This matters more than it looks. Folivox's CSRF guard refuses a request whose browser `Origin` is not

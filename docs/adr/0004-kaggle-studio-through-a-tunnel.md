@@ -3,6 +3,8 @@
 - Status: accepted
 - Date: 2026-12-02
 - Supersedes: ADR 0003 §4 ("No studio, no tunnel on Kaggle")
+- Amended by: [ADR 0005](0005-in-notebook-panel-is-the-default.md) — the tunnel is now the *alternative* path,
+  for the studio's editor; the default is the in-notebook panel.
 
 ## Context
 

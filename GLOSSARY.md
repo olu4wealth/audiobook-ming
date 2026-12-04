@@ -98,6 +98,12 @@ started by its own cell, absent from the render path. See
 [ADR 0004](docs/adr/0004-kaggle-studio-through-a-tunnel.md).
 _Avoid_: proxy server, reverse proxy, public URL
 
+**Panel** *(ours)*:
+The render interface drawn inside a Hosted session's notebook: no port, no tunnel, nothing to expire. The
+default way to render there; the studio is for what it does not do. See
+[ADR 0005](docs/adr/0005-in-notebook-panel-is-the-default.md).
+_Avoid_: mini studio, widget studio, simple studio
+
 **Kaggle Kernel** *(ours)*:
 The published copy of the Launcher on Kaggle — one version owned by an account, which another account copies
 to run on its own Hosted session. Not the Python kernel that executes the Launcher's cells.

@@ -39,6 +39,7 @@ STDLIB = set(__import__("sys").stdlib_module_names)
 MODULE_EXTRAS = {
     "install.py": "install",
     "serve.py": "serve",
+    "widgets.py": "widgets",
 }
 
 

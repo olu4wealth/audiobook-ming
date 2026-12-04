@@ -19,6 +19,10 @@ dependencies = ["numpy", "soundfile>=0.12"]
 install = ["huggingface_hub>=0.24"]
 # The studio for remote access (`python -m folivox_ming.serve`). Folivox ships these under its own `ui` extra.
 serve = ["uvicorn>=0.30", "starlette>=0.37"]
+# The in-notebook render panel (`folivox_ming.widgets`): no port, no tunnel, nothing to expire. Kaggle and Colab
+# both ship ipywidgets; this is for a bare kernel that does not. IPython is named separately because the panel
+# uses `display`/`Audio` directly rather than relying on ipywidgets pulling it in.
+widgets = ["ipywidgets>=8", "ipython>=8"]
 # What CI runs. Declared here so a fresh clone can do `pip install -e .[dev]` and get the same tools the gate uses.
 # Reuses the `serve` extra rather than repeating its pins, so the two cannot drift apart.
 dev = ["pytest>=8", "ruff>=0.6", "folivox-ming[serve]"]
