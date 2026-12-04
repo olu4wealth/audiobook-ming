@@ -35,9 +35,14 @@ those, use the studio in section 5.
 ### Getting the finished audiobook out
 
 - **Colab** downloads it automatically when the render finishes — `google.colab.files.download`, no clicking.
-- **Kaggle** cannot: `/kaggle/working` is reachable only through the Output tab, and only once a version is
-  committed. The panel therefore prints the file's path and size, which is what makes it findable.
-- **Want it pushed while it renders?** The optional kgout cell syncs new files under the session root to a
+- **Kaggle, watching it:** the panel prints the file's path and size; the Output tab appears once a version is
+  committed. But an *interactive* session ends when the browser goes quiet, so this path needs company.
+- **Kaggle, unattended (recommended):** set `HEADLESS_BOOK` in section 4c, then **Save & Run All (Commit)**.
+  Kaggle replays the notebook in a fresh background container, keeps going after you close the tab, and saves
+  `/kaggle/working` with the version. Come back later and download from Output. A Book uploaded with the panel's
+  button does not survive into that run — the container starts empty, so point `HEADLESS_BOOK` at a path from a
+  previous version's Output or an attached dataset.
+- **Want it pushed while it renders?** The optional kgout cell (4b) syncs new files under the session root to a
   Google Drive folder. It is opt-in (a one-time Google Cloud OAuth setup, a token uploaded as a private Kaggle
   dataset) and it is configured to skip the Takes: `book.folivox/audio/` is hundreds of megabytes of
   intermediate audio, and Drive uploads flatten paths into filenames. See

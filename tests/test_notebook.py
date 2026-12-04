@@ -297,6 +297,26 @@ def test_a_kgout_cell_exists_and_is_off_by_default():
     assert ".start()" in cell, "the sync has to outlive the render, not a `with` block"
 
 
+def test_a_headless_cell_lets_a_commit_run_finish_unattended():
+    """An interactive session is ended when the browser goes quiet, so a panel render needs someone watching.
+
+    `Save & Run All (Commit)` replays the notebook in a background container and saves /kaggle/working with the
+    version, which is the only way to get the file without sitting there.
+    """
+    cell = next((src for src in _code_cells() if "HEADLESS_BOOK" in src), None)
+
+    assert cell is not None, "no headless path: a Commit run would render nothing"
+    assert 'HEADLESS_BOOK = ""' in cell, "inert unless configured: a Commit starts with no uploaded file"
+    assert "job.start()" in cell and "wait()" in cell, "the render must block until it finishes"
+
+
+def test_the_headless_cell_says_an_upload_does_not_survive():
+    """A Book uploaded with the button lives in this container only; a Commit run starts a fresh one."""
+    text = NB.read_text(encoding="utf-8")
+
+    assert "does **not** survive" in text, "the notebook must not imply an uploaded Book carries over"
+
+
 def test_one_cell_starts_the_tunnel_and_the_studio():
     """They belong together: a tunnel without a studio, or a studio started with an expired URL, is a studio
     that looks healthy and cannot be reached. One cell starts both, tunnel first, in that order."""
